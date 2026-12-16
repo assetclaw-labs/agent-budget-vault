@@ -1,8 +1,8 @@
-// Deploys the vault factory to Arbitrum Sepolia next to the verifier that cargo-stylus deployed,
-// then checks both on-chain. Run by .github/workflows/deploy-sepolia.yml.
+// Deploys the post-quantum verifier (plain EVM, vault/contracts/pq) and the vault factory to
+// Arbitrum Sepolia, then checks both on-chain. Run by .github/workflows/deploy-sepolia.yml.
 //
 //   DEPLOYER_KEY      key of a test-only wallet (from the repo secret; never printed)
-//   VERIFIER_ADDRESS  the Stylus verifier's address
+//   VERIFIER_ADDRESS  optional; an MlDsaEvmVerifier already deployed by an earlier run, to reuse
 //   RPC_URL           optional; defaults to the public Arbitrum Sepolia RPC
 //   OUT_FILE          optional; where to write the addresses as JSON
 
@@ -10,11 +10,23 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Hex, type PublicClient, createPublicClient, createWalletClient, formatEther, getAddress, http, parseEther } from "viem";
+import {
+  type Address,
+  type Hex,
+  type PublicClient,
+  createPublicClient,
+  createWalletClient,
+  formatEther,
+  getAddress,
+  hexToBytes,
+  http,
+  parseEther,
+} from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { arbitrumSepolia } from "viem/chains";
 import { type Vector, checkVerifier, deployFactoryAndCheck, readArtifact } from "../src/deploy.ts";
-import { mlDsaSigner, newPqKey } from "../src/owner.ts";
+import { mlDsaSigner } from "../src/owner.ts";
+import { PK_SIZE, deployEvmVerifier, deployRawCode, evmVaultKey, prepareBlob, registerPqKeyFromSeed } from "../src/pqblob.ts";
 
 const ARBITRUM_SEPOLIA = 421614;
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -27,9 +39,8 @@ function fail(msg: string): never {
 
 const key = process.env.DEPLOYER_KEY?.trim();
 if (!key || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) fail("DEPLOYER_KEY is missing or isn't a 32-byte hex key.");
-const verifierEnv = process.env.VERIFIER_ADDRESS;
-if (!verifierEnv || !/^0x[0-9a-fA-F]{40}$/.test(verifierEnv)) fail("VERIFIER_ADDRESS is missing.");
-const verifier = getAddress(verifierEnv);
+const verifierEnv = process.env.VERIFIER_ADDRESS?.trim();
+if (verifierEnv && !/^0x[0-9a-fA-F]{40}$/.test(verifierEnv)) fail("VERIFIER_ADDRESS isn't an address.");
 const rpcUrl = process.env.RPC_URL || "https://sepolia-rollup.arbitrum.io/rpc";
 
 const transport = http(rpcUrl);
@@ -41,27 +52,55 @@ const account = privateKeyToAccount((key.startsWith("0x") ? key : `0x${key}`) as
 const deployer = createWalletClient({ chain: arbitrumSepolia, transport, account });
 const balance = await client.getBalance({ address: account.address });
 console.log(`Deployer ${account.address} has ${formatEther(balance)} test ETH.`);
-if (balance < parseEther("0.002")) fail("The deployer needs at least 0.002 Arbitrum Sepolia ETH for this step.");
+if (balance < parseEther("0.005")) fail("The deployer needs at least 0.005 Arbitrum Sepolia ETH for this step.");
 
-const code = await client.getCode({ address: verifier });
-if (!code || code === "0x") fail(`No contract at the verifier address ${verifier}.`);
+const vaultDir = path.join(root, "vault");
 
-// 1. The verifier answers test vectors correctly on-chain.
+// 1. The verifier: reuse one from an earlier run, or deploy the Keccak helper, the ML-DSA-44
+//    verifier and the adapter the vault talks to.
+let verifier: Address;
+let helper: Address | undefined;
+let inner: Address | undefined;
+if (verifierEnv) {
+  verifier = getAddress(verifierEnv);
+  const code = await client.getCode({ address: verifier });
+  if (!code || code === "0x") fail(`No contract at the verifier address ${verifier}.`);
+  console.log(`Reusing the verifier at ${verifier}.`);
+} else {
+  const stack = await deployEvmVerifier(client, deployer, {
+    helperCode: hexToBytes(`0x${fs.readFileSync(path.join(vaultDir, "pq-helpers/f1600_170.hex"), "utf8").trim()}`),
+    inner: readArtifact(vaultDir, "contracts/pq/MLDSA44Verifier.sol/MLDSA44Verifier.json"),
+    adapter: readArtifact(vaultDir, "contracts/MlDsaEvmVerifier.sol/MlDsaEvmVerifier.json"),
+  });
+  ({ verifier, helper, inner } = stack);
+  console.log(`Deployed the verifier: helper ${helper}, ML-DSA-44 ${inner}, adapter ${verifier}.`);
+}
+
+// 2. It answers test vectors correctly on-chain: two keys from the noble set, each with one
+//    valid signature and three that must be refused (wrong message, context or bytes).
 const vectors: Vector[] = JSON.parse(fs.readFileSync(path.join(root, "pq-verifier/tests/noble-vectors.json"), "utf8"));
-const picked = [...vectors.filter((v) => v.valid).slice(0, 3), ...vectors.filter((v) => !v.valid).slice(0, 3)];
+const byKey = new Map<string, Vector[]>();
+for (const v of vectors) if (hexToBytes(`0x${v.pk.replace(/^0x/, "")}`).length === PK_SIZE) {
+  byKey.set(v.pk, [...(byKey.get(v.pk) ?? []), v]);
+}
+const groups = [...byKey.values()].filter((g) => g.some((v) => v.valid) && g.some((v) => !v.valid)).slice(0, 2);
+const picked: Vector[] = [];
+for (const g of groups) {
+  const blob = await deployRawCode(client, deployer, prepareBlob(hexToBytes(`0x${g[0].pk.replace(/^0x/, "")}`)));
+  for (const v of g) picked.push({ ...v, pk: evmVaultKey(blob.address, blob.codehash) });
+}
 const results = await checkVerifier(client, verifier, picked);
 const vectorsOk = results.every((r) => r.got === r.expected);
 console.log(`Verifier test vectors: ${results.filter((r) => r.got === r.expected).length}/${results.length} match.`);
 if (!vectorsOk) fail("The deployed verifier gave a wrong answer on a test vector. Stopping before the factory.");
 
-// 2. Factory, a throwaway vault and one real post-quantum owner action.
+// 3. Factory, a throwaway vault and one real post-quantum owner action.
 // The ML-DSA key below exists only for this check and is thrown away when the run ends.
-const pqKey = newPqKey(randomBytes(32));
-const vaultDir = path.join(root, "vault");
+const pqKey = await registerPqKeyFromSeed(client, deployer, randomBytes(32));
 const result = await deployFactoryAndCheck(client, deployer, {
   verifier,
   factoryArtifact: readArtifact(vaultDir, "contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json"),
-  pq: { publicKey: pqKey.publicKey, keyHash: pqKey.keyHash, sign: mlDsaSigner(pqKey.secretKey) },
+  pq: { publicKey: pqKey.vaultKey, keyHash: pqKey.keyHash, sign: mlDsaSigner(pqKey.secretKey) },
 });
 if (!result.brokenSignatureRejected) fail("A broken post-quantum signature was not rejected.");
 
@@ -69,6 +108,9 @@ const out = {
   network: "Arbitrum Sepolia",
   chainId,
   verifier,
+  keccakHelper: helper,
+  mlDsa44Verifier: inner,
+  demoOwnerKeyBlob: pqKey.blob,
   factory: result.factory,
   demoVault: result.demoVault,
   ownerActionTx: result.ownerActionTx,
@@ -84,13 +126,14 @@ const summary = `## Deployed to Arbitrum Sepolia
 
 | Contract | Address |
 | --- | --- |
-| Post-quantum verifier (Stylus) | ${link(verifier)} |
+| Post-quantum verifier (the address the vault uses) | ${link(verifier)} |
+${inner ? `| ML-DSA-44 verifier (plain EVM) | ${link(inner)} |\n| Keccak helper | ${link(helper as string)} |\n` : ""}| Demo owner's key blob | ${link(pqKey.blob)} |
 | Vault factory | ${link(result.factory)} |
 | Demo vault (owned by the test wallet) | ${link(result.demoVault)} |
 
 **Checks on-chain**
 
-- The verifier gave the right answer on ${results.length} of ${results.length} ML-DSA-44 test vectors.
+- The verifier gave the right answer on ${results.length} of ${results.length} ML-DSA-44 test vectors (2 keys, with context strings).
 - An owner action signed with a real ML-DSA-44 key went through: ${link(result.ownerActionTx, "tx")}, ${result.ownerActionGas} gas.
 - The same action with a broken signature was refused.
 

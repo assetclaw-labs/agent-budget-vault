@@ -28,8 +28,9 @@ Status: week 4 build. Tested locally only. Nothing is deployed. Unaudited.
 
 Every owner action goes through `ownerAction(action, pqPublicKey, pqSignature)`. It must come from
 the owner's wallet and carry an ML-DSA-44 signature over
-`keccak256(op, chainid, vault, nonce, keccak256(action))`, checked by
-[pq-verifier](../pq-verifier/). The nonce moves on every use, so a signature works once, on one
+`keccak256(op, chainid, vault, nonce, keccak256(action))`, checked by the verifier the factory
+was made with: [MlDsaEvmVerifier](contracts/MlDsaEvmVerifier.sol) (plain Solidity, see
+[contracts/pq](contracts/pq/)) or the Stylus one in [pq-verifier](../pq-verifier/). The nonce moves on every use, so a signature works once, on one
 vault, on one chain, for one action.
 
 - **At once:** withdraw, unpause, revoke an agent, lower a cap, remove a wallet or contract,
@@ -68,8 +69,9 @@ a signature for another action, vault or chain, a wallet or key alone), the 48-h
 cancel and expiry rules, and both recoveries and who can cancel them. 4 of them are fuzz tests
 (256 runs each).
 
-All tests use a stand-in verifier, because Stylus contracts don't run in Hardhat. The real ML-DSA
-verifier has its own tests in [pq-verifier](../pq-verifier/).
+These tests use a stand-in verifier so they stay fast. The real Solidity verifier is tested in
+[agent/test/evm-verifier.test.ts](../agent/test/evm-verifier.test.ts) against all NIST and
+noble vectors and with a real vault; the Stylus one in [pq-verifier](../pq-verifier/).
 
 Breaking any of these makes at least one test fail: the daily cap check, the approval reset, the
 recipient check, the pause check, the chain id or vault address in the signed message, the nonce,
@@ -84,8 +86,8 @@ npm test
 npx hardhat test solidity --gas-stats
 ```
 
-The build uses the solc 0.8.28 WASM compiler from the `solc` npm package, so it needs no compiler
-download.
+The build uses the solc WASM compilers from npm (0.8.28, and 0.8.30 with the IR pipeline for
+the vendored verifier, as upstream), so it needs no compiler download.
 
 ## Gas (local test network)
 
@@ -94,7 +96,9 @@ download.
 | Agent pays a wallet | about 61k (95k the first time) |
 | Agent calls a router or deposit | about 98k to 133k |
 | Owner action, not counting the post-quantum check | about 53k to 94k |
-| Post-quantum check (Stylus, estimate) | about 120k to 200k more |
+| Owner action with the Solidity post-quantum check | about 1.33M |
+| Register an owner's post-quantum key (deploy its blob, once per key) | about 4.4M |
+| Post-quantum check (Stylus, estimate, once Stylus reopens) | about 120k to 200k more |
 | Run a queued change | about 42k to 63k |
 | Make a vault | about 2.9M |
 

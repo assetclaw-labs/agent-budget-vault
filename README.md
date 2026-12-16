@@ -5,8 +5,8 @@ On-chain spending budgets for AI agents, by AssetClaw, built for Arbitrum.
 An owner deposits stablecoins into a vault and gives each AI agent a budget: a cap per payment
 and per day, an expiry, the tokens and contracts it may use, and the wallets it may pay. The agent
 signs with its own key but can only spend inside those limits. Owner actions need both a normal
-wallet signature and a post-quantum (ML-DSA-44) signature checked on-chain by a Stylus contract.
-AssetClaw never holds keys.
+wallet signature and a post-quantum (ML-DSA-44) signature checked on-chain by a Solidity
+verifier. AssetClaw never holds keys.
 
 ## Status
 
@@ -15,9 +15,10 @@ here is audited. Do not send real funds to anything built from this repo.
 
 | Part | State |
 | --- | --- |
-| [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust). Built, passes the NIST and browser-library test vectors, 15 KB. Not deployed. |
+| [vault/contracts/pq](vault/contracts/pq/) | ML-DSA-44 verifier in plain Solidity, from Fireblocks Labs (MIT, unaudited), with context-string support added. Passes all 15 NIST and 129 browser-library test vectors on a local chain. An owner action with it costs about 1.33M gas. This is the one the deploy uses. |
+| [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same vectors, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
 | [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences. Not deployed. |
-| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault. 13 end-to-end tests pass on a local chain. Not deployed. |
+| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 19 end-to-end tests pass on a local chain. Not deployed. |
 
 ## Design
 
@@ -41,20 +42,21 @@ you can start it from a phone.
    into a chat or an issue. In the GitHub phone app, open the repo in the browser instead, since
    the app doesn't show Settings.
 4. **Run it.** Open Actions, then "Deploy to Arbitrum Sepolia (test network)", then Run
-   workflow. It runs the tests first and takes about 15 minutes. The run's summary page lists
+   workflow. It runs the tests first and takes a few minutes. The run's summary page lists
    the addresses and the on-chain checks.
 
 The run checks that the verifier answers ML-DSA-44 test vectors correctly, makes a throwaway
 vault owned by the test wallet, sends one owner action signed with a real ML-DSA-44 key, and
 checks that a broken signature is refused. You can delete the secret afterwards.
 
-If a verifier is already deployed, put its address in the "verifier_address" box when you tap
-Run workflow; the run then skips the Rust build and reuses it.
+If an earlier run already deployed the verifier, put its address (the "Post-quantum verifier"
+row in that run's summary) in the "verifier_address" box when you tap Run workflow, and the run
+reuses it.
 
-Note: Arbitrum's Security Council paused new Stylus activations on Arbitrum One and Nova on
-2 October 2026, and Arbitrum Sepolia reports them paused too. The run checks this first and
-stops before sending anything if activations are still paused. Contracts activated before the
-pause keep working.
+The workflow deploys the Solidity verifier. Arbitrum's Security Council paused new Stylus
+activations on Arbitrum One and Nova on 2 October 2026, and Arbitrum Sepolia reports them paused
+too, so the Stylus verifier in [pq-verifier](pq-verifier/) waits until they reopen. The vault
+works with either, through the same interface.
 
 ## Security
 

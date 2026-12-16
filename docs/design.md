@@ -27,8 +27,11 @@ and tested locally (see [vault](../vault/)). Nothing is deployed and nothing is 
 ## Post-quantum owner key
 
 Owner actions (withdraw, change rules, add or remove agents) need two signatures: the usual wallet
-signature and an ML-DSA-44 signature (NIST FIPS 204), checked on-chain by
-[pq-verifier](../pq-verifier/). Requiring both means a bug in the new verifier can't be used on its
+signature and an ML-DSA-44 signature (NIST FIPS 204), checked on-chain by a verifier behind one interface,
+`IPqVerifier`: today the plain-Solidity one in [vault/contracts/pq](../vault/contracts/pq/), and
+the Stylus one in [pq-verifier](../pq-verifier/) once Arbitrum reopens Stylus activations.
+With the Solidity verifier, the owner's key lives in a "blob" contract deployed once, and the
+vault stores the hash of (blob address, blob code hash), so the key can't be swapped. Requiring both means a bug in the new verifier can't be used on its
 own, and a future quantum computer that breaks wallet signatures still can't move the money.
 
 Agent spends use ordinary wallet signatures, so a stolen agent key loses at most one day's cap.

@@ -57,8 +57,16 @@ npm run typecheck
 14 end-to-end tests run against the real vault and factory on Hardhat's in-process chain: the
 48-hour wait during set-up, budgets, payments, refusals, a bridge build sent as one call, the
 owner digest matching the vault's, a real ML-DSA-44 signature that fails for another nonce,
-chain or vault, the MCP server's tools including a pause, and the deploy check that the workflow runs. The chain uses the stand-in
-verifier, so the Stylus verifier itself is tested in [pq-verifier](../pq-verifier/).
+chain or vault, the MCP server's tools including a pause, and the deploy check that the workflow
+runs. Those use a stand-in verifier.
+
+5 more tests run the real Solidity verifier: all 15 NIST ACVP and 129 noble vectors through the
+adapter the vault uses, the code-hash pin, degenerate keys, and a real vault with a real ML-DSA-44
+owner action (about 1.33M gas). The Stylus verifier is tested in [pq-verifier](../pq-verifier/).
+
+`src/pqblob.ts` registers an owner's key for the Solidity verifier: it makes the key from a
+32-byte seed, refuses degenerate keys, builds the key "blob" (a port of Fireblocks' `prepare.py`),
+deploys it once, and returns the 64-byte `vaultKey` to pass as `publicKey` in `ownerAction()`.
 
 `scripts/preflight.ts` and `scripts/deploy-sepolia.ts` are run by the deploy workflow (see the
 root README); both stop unless the RPC is Arbitrum Sepolia.

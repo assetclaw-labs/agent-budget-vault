@@ -1,8 +1,12 @@
-# Deploys the post-quantum verifier and the vault factory to the Arbitrum Sepolia TEST network,
-# then checks both on-chain. Runs only when someone taps "Run workflow" on GitHub.
+# Deploys the post-quantum verifier (plain EVM: vault/contracts/pq) and the vault factory to the
+# Arbitrum Sepolia TEST network, then checks both on-chain. Runs only when someone taps
+# "Run workflow" on GitHub.
 #
 # Needs one repository secret, SEPOLIA_DEPLOYER_KEY: the private key of a wallet made only for
 # testing, holding only free test ETH. See "Deploy to the test network" in the README.
+#
+# The Stylus verifier in pq-verifier/ isn't deployed here: Arbitrum paused new Stylus
+# activations on 2 Oct 2026. It stays in the repo for when they reopen.
 
 name: Deploy to Arbitrum Sepolia (test network)
 
@@ -10,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       verifier_address:
-        description: "Already-deployed verifier address (0x...). Leave empty to deploy a new one."
+        description: "Verifier address from an earlier run (0x...), to reuse it. Leave empty to deploy a new one."
         required: false
         default: ""
 
@@ -40,35 +44,11 @@ jobs:
             exit 1
           fi
 
-      - name: Check a verifier can be used
+      - name: Check the verifier address, if one was given
+        if: inputs.verifier_address != ''
         run: |
-          if [ -n "$EXISTING_VERIFIER" ]; then
-            if ! printf '%s' "$EXISTING_VERIFIER" | grep -qiE '^0x[0-9a-f]{40}$'; then
-              echo "::error::verifier_address must be 0x followed by 40 hex characters."
-              exit 1
-            fi
-            code=$(curl -sS --fail -X POST -H 'content-type: application/json' \
-              --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_getCode\",\"params\":[\"$EXISTING_VERIFIER\",\"latest\"]}" \
-              "$RPC_URL" | jq -r .result)
-            if [ "$code" = "0x" ] || [ -z "$code" ]; then
-              echo "::error::No contract at $EXISTING_VERIFIER on Arbitrum Sepolia."
-              exit 1
-            fi
-            echo "Reusing the verifier at $EXISTING_VERIFIER."
-            exit 0
-          fi
-          # ArbWasm.activationGas() at 0x...71. A huge value means the chain has paused new Stylus activations.
-          gas=$(curl -sS --fail -X POST -H 'content-type: application/json' \
-            --data '{"jsonrpc":"2.0","id":1,"method":"eth_call","params":[{"to":"0x0000000000000000000000000000000000000071","data":"0x2278c278"},"latest"]}' \
-            "$RPC_URL" | jq -r .result)
-          if ! printf '%s' "$gas" | grep -qiE '^0x[0-9a-f]{1,64}$'; then
-            echo "::error::Couldn't read the Stylus activation gas from the network."
-            exit 1
-          fi
-          gas_dec=$(python3 -c 'import sys; print(int(sys.argv[1], 16))' "$gas")
-          echo "Stylus activation gas charge: $gas_dec"
-          if python3 -c 'import sys; sys.exit(0 if int(sys.argv[1]) > 30000000 else 1)' "$gas_dec"; then
-            echo "::error::New Stylus activations are paused on Arbitrum Sepolia, so the verifier can't be deployed. Nothing was sent or spent."
+          if ! printf '%s' "$EXISTING_VERIFIER" | grep -qiE '^0x[0-9a-f]{40}$'; then
+            echo "::error::verifier_address must be 0x followed by 40 hex characters."
             exit 1
           fi
 
@@ -100,47 +80,11 @@ jobs:
           (cd vault && npm test)
           (cd agent && npm run typecheck && npm test)
 
-      - name: Install Rust and cargo-stylus
-        if: inputs.verifier_address == ''
-        run: |
-          (cd pq-verifier && rustup show active-toolchain || rustup toolchain install)
-          cargo install --locked cargo-stylus@0.10.10
-
-      - name: Test the verifier
-        if: inputs.verifier_address == ''
-        working-directory: pq-verifier
-        run: cargo test --release --test vectors
-
-      - name: Deploy the post-quantum verifier (Stylus)
-        id: verifier
-        if: inputs.verifier_address == ''
-        working-directory: pq-verifier
-        env:
-          DEPLOYER_KEY: ${{ secrets.SEPOLIA_DEPLOYER_KEY }}
-        run: |
-          set -o pipefail
-          umask 077
-          keyfile="$RUNNER_TEMP/deployer.key"
-          trap 'rm -f "$keyfile"' EXIT
-          printf '%s' "$DEPLOYER_KEY" | tr -d '[:space:]' > "$keyfile"
-          unset DEPLOYER_KEY
-          if ! cargo stylus deploy --endpoint "$RPC_URL" --private-key-path "$keyfile" --no-verify 2>&1 | tee "$RUNNER_TEMP/stylus.log"; then
-            echo "::error::cargo-stylus stopped with an error (see the lines above)."
-            exit 1
-          fi
-          addr=$(sed 's/\x1b\[[0-9;]*m//g' "$RUNNER_TEMP/stylus.log" \
-            | grep -ioE 'deployed code at address:? *0x[0-9a-f]{40}' | grep -ioE '0x[0-9a-f]{40}' | tail -1)
-          if [ -z "$addr" ]; then
-            echo "::error::Couldn't find the verifier's address in cargo-stylus output."
-            exit 1
-          fi
-          echo "address=$addr" >> "$GITHUB_OUTPUT"
-
-      - name: Deploy the vault factory and check everything on-chain
+      - name: Deploy the verifier and the vault factory, and check everything on-chain
         working-directory: agent
         env:
           DEPLOYER_KEY: ${{ secrets.SEPOLIA_DEPLOYER_KEY }}
-          VERIFIER_ADDRESS: ${{ inputs.verifier_address || steps.verifier.outputs.address }}
+          VERIFIER_ADDRESS: ${{ inputs.verifier_address }}
           OUT_FILE: ${{ runner.temp }}/arbitrum-sepolia.json
         run: node scripts/deploy-sepolia.ts
 
