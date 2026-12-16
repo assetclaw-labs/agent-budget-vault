@@ -54,10 +54,13 @@ npm test
 npm run typecheck
 ```
 
-13 end-to-end tests run against the real vault and factory on Hardhat's in-process chain: the
+14 end-to-end tests run against the real vault and factory on Hardhat's in-process chain: the
 48-hour wait during set-up, budgets, payments, refusals, a bridge build sent as one call, the
 owner digest matching the vault's, a real ML-DSA-44 signature that fails for another nonce,
-chain or vault, and the MCP server's tools including a pause. The chain uses the stand-in
+chain or vault, the MCP server's tools including a pause, and the deploy check that the workflow runs. The chain uses the stand-in
 verifier, so the Stylus verifier itself is tested in [pq-verifier](../pq-verifier/).
+
+`scripts/preflight.ts` and `scripts/deploy-sepolia.ts` are run by the deploy workflow (see the
+root README); both stop unless the RPC is Arbitrum Sepolia.
 
 `npm run abi` copies the ABIs from the vault build into `src/abi.ts`.

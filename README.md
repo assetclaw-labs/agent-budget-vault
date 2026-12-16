@@ -25,6 +25,29 @@ See [docs/design.md](docs/design.md) for the vault's rules, the post-quantum own
 private payouts check recipients, and [docs/security-scan.md](docs/security-scan.md) for the code
 scan results.
 
+## Deploy to the test network
+
+A GitHub workflow deploys the post-quantum verifier and the vault factory to the Arbitrum
+Sepolia test network, then checks them on-chain. It refuses to run on any other network, and
+you can start it from a phone.
+
+1. **Make a test-only wallet.** Create a new account in your wallet app and use it for nothing
+   else. Never use a wallet that holds real money.
+2. **Add free test ETH.** Send about 0.05 Arbitrum Sepolia ETH to that wallet from a faucet.
+   The run stops early with a clear message if the wallet has less than 0.01.
+3. **Save its key as a secret.** On github.com, open this repo, then Settings, Secrets and
+   variables, Actions, and New repository secret. Name it `SEPOLIA_DEPLOYER_KEY` and paste the
+   test wallet's private key. GitHub hides it from everyone, including logs. Never paste a key
+   into a chat or an issue. In the GitHub phone app, open the repo in the browser instead, since
+   the app doesn't show Settings.
+4. **Run it.** Open Actions, then "Deploy to Arbitrum Sepolia (test network)", then Run
+   workflow. It runs the tests first and takes about 15 minutes. The run's summary page lists
+   the addresses and the on-chain checks.
+
+The run checks that the verifier answers ML-DSA-44 test vectors correctly, makes a throwaway
+vault owned by the test wallet, sends one owner action signed with a real ML-DSA-44 key, and
+checks that a broken signature is refused. You can delete the secret afterwards.
+
 ## Security
 
 Report problems privately through https://github.com/assetclaw-labs/security rather than in a

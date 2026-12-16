@@ -25,6 +25,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { hardhat } from "viem/chains";
 import { factoryAbi, vaultAbi } from "../src/abi.ts";
+import { deployFactoryAndCheck } from "../src/deploy.ts";
 import { createServer } from "../src/mcp.ts";
 import {
   PQ_CONTEXT,
@@ -65,6 +66,7 @@ let other: Agent;
 let vault: Address;
 let usdc: Address;
 let router: Address;
+let verifier: Address;
 let rpc: { request(args: { method: string; params?: unknown[] }): Promise<unknown> };
 
 async function deploy(who: Agent, a: { abi: Abi; bytecode: Hex }, args: unknown[] = []) {
@@ -101,7 +103,7 @@ before(async () => {
     await rpc.request({ method: "hardhat_setBalance", params: [w.account.address, "0x56BC75E2D63100000"] });
 
   const mocks = "test/mocks/Mocks.sol";
-  const verifier = await deploy(owner, artifact(`${mocks}/MockPqVerifier.json`));
+  verifier = await deploy(owner, artifact(`${mocks}/MockPqVerifier.json`));
   const factory = await deploy(
     owner,
     artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json"),
@@ -282,5 +284,19 @@ describe("MCP server", () => {
     await send(owner, vault, vaultAbi as Abi, "pause", []);
     const r = await mcp.callTool({ name: "vault_pay", arguments: { token: usdc, to: alice, amount: "1" } });
     assert.match(textOf(r), /paused/);
+  });
+});
+
+describe("deploy check", () => {
+  it("deploys a factory, makes a vault, runs a signed owner action and refuses a broken signature", async () => {
+    const r = await deployFactoryAndCheck(client, other, {
+      verifier,
+      factoryArtifact: artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json"),
+      pq: { publicKey: PK, keyHash: keccak256(PK), sign: mockSign },
+    });
+    assert.equal(r.brokenSignatureRejected, true);
+    assert.ok(r.ownerActionGas > 0n);
+    const n = await client.readContract({ address: r.demoVault, abi: vaultAbi, functionName: "nonce" });
+    assert.equal(n, 1n, "one owner action used the nonce");
   });
 });
