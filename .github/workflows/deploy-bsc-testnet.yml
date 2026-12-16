@@ -5,6 +5,8 @@
 # Needs one repository secret, BSC_TESTNET_DEPLOYER_KEY: the private key of a wallet made only
 # for testing, holding only free test BNB. See "Deploy to BNB Chain's test network" in the README.
 
+name: Deploy to BNB Chain testnet
+
 on:
   workflow_dispatch:
     inputs:
