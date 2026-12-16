@@ -1,0 +1,15 @@
+{
+  "network": "Robinhood Chain testnet",
+  "chainId": 46630,
+  "verifier": "0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE",
+  "keccakHelper": "0x3A506A53BC4Af9A2efB8eE54C24C544769a0D609",
+  "mlDsa44Verifier": "0x995Fc75f23acB843C72624164575e69444bF4ca8",
+  "demoOwnerKeyBlob": "0x1CA5f8B2e41D79F210ee373e646ADCDBD448797E",
+  "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
+  "demoVault": "0x7b7F6a19aa49962938D48F20bEC3e67c8dF0597E",
+  "ownerActionTx": "0xd912d3843e163e34381819cc7bf6091e7bfccfca47d576173bbcaf5682785af7",
+  "ownerActionGas": "1330447",
+  "deployedAt": "2026-12-16",
+  "deployedBy": "Deploy to Robinhood Chain testnet workflow, run 1, commit 86ebc97",
+  "note": "Copied from the run's log. Same deployer wallet and nonces as Arbitrum Sepolia, so the first contracts share addresses."
+}

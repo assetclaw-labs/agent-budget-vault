@@ -10,10 +10,9 @@ verifier. AssetClaw never holds keys.
 
 ## Status
 
-Work in progress for the Arbitrum Open House São Paulo Buildathon. Deployed on Arbitrum Sepolia
-and BNB Smart Chain testnet (test networks) only; addresses are in
-[deployments/arbitrum-sepolia.json](deployments/arbitrum-sepolia.json) and
-[deployments/bsc-testnet.json](deployments/bsc-testnet.json).
+Work in progress for the Arbitrum Open House São Paulo Buildathon. Deployed on test networks
+only: Arbitrum Sepolia, Robinhood Chain testnet and BNB Smart Chain testnet. Addresses are in
+[deployments/](deployments/).
 Nothing here is audited. Do not send real funds to anything built from this repo.
 
 | Part | State |
@@ -94,8 +93,8 @@ project on it. A third workflow deploys the same verifier and vault factory to i
 3. **Run it.** Open Actions, then "Deploy to Robinhood Chain testnet", then Run workflow. The
    summary page lists the addresses with links to Robinhood Chain's test explorer.
 
-The "Agent run" workflow works there too: pick network `robinhood-testnet` and paste the factory
-address from this deploy.
+The "Agent run" workflow works there too: pick network `robinhood-testnet`. It finds the factory
+in [deployments/robinhood-testnet.json](deployments/robinhood-testnet.json).
 
 ## Agent run on a test network
 
@@ -116,7 +115,7 @@ It takes two runs, 48 hours apart, because the vault makes every new agent wait 
    that isn't the agent. The summary lists each payment and each refusal with links.
 
 Later runs spend again as the daily budget refills. Leave "owner_label" as `v1`; a new label starts
-over with a new vault. On BNB Chain testnet, paste the factory address from its deploy run.
+over with a new vault. On each network it finds the factory in deployments/, so the factory box can stay empty.
 
 ## Security
 
