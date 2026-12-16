@@ -48,6 +48,14 @@ The run checks that the verifier answers ML-DSA-44 test vectors correctly, makes
 vault owned by the test wallet, sends one owner action signed with a real ML-DSA-44 key, and
 checks that a broken signature is refused. You can delete the secret afterwards.
 
+If a verifier is already deployed, put its address in the "verifier_address" box when you tap
+Run workflow; the run then skips the Rust build and reuses it.
+
+Note: Arbitrum's Security Council paused new Stylus activations on Arbitrum One and Nova on
+2 October 2026, and Arbitrum Sepolia reports them paused too. The run checks this first and
+stops before sending anything if activations are still paused. Contracts activated before the
+pause keep working.
+
 ## Security
 
 Report problems privately through https://github.com/assetclaw-labs/security rather than in a
