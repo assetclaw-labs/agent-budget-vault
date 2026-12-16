@@ -24,6 +24,7 @@ import { factoryAbi, vaultAbi } from "../src/abi.ts";
 import { LIMITS, type RunContext, deriveWallets, runAgent } from "../src/agentrun.ts";
 import { deployEvmVerifier } from "../src/pqblob.ts";
 import type { Agent } from "../src/vault.ts";
+import { findStartBlock, readVolume } from "../src/volume.ts";
 
 const vaultDir = fileURLToPath(new URL("../../vault/", import.meta.url));
 // Hardhat's public test key #3; stands in for the deploy wallet's secret.
@@ -140,5 +141,32 @@ describe("agent run", () => {
     assert.equal(r.executedTxs.length, 0);
     assert.equal(r.payments.length, 2);
     assert.equal(r.refusals.length, 4);
+  });
+  it("the volume report counts each payment once, per token and day", async () => {
+    // The run's vault is the only one this factory made.
+    const firstVault = getAddress(
+      await ctx.client.readContract({
+        address: ctx.factory,
+        abi: factoryAbi,
+        functionName: "vaultOf",
+        args: [ctx.wallets.owner.account.address],
+      }),
+    );
+    const latest = await ctx.client.getBlockNumber();
+    const start = await findStartBlock(ctx.client, ctx.factory, firstVault, latest, 7n);
+    const v = await readVolume(ctx.client, ctx.factory, { fromBlock: start, chunk: 5n });
+    assert.deepEqual(v.vaults, [firstVault]);
+    // Two runs on two days, each with two payments of 40 tUSD.
+    const byDay = v.days.filter((d) => d.symbol === "tUSD");
+    assert.equal(byDay.length, 2);
+    for (const d of byDay) {
+      assert.equal(d.payments, 2);
+      assert.equal(d.amount, "80");
+      assert.equal(d.direct, "80");
+      assert.equal(d.throughContract, "0");
+      assert.equal(d.agents, 1);
+    }
+    assert.equal(new Set(v.rows.map((r) => `${r.txHash}:${r.logIndex}`)).size, v.rows.length);
+    assert.ok(v.rows.every((r) => r.kind === "direct" && r.amount === LIMITS.payment));
   });
 });

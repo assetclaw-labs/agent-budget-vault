@@ -20,7 +20,7 @@ Nothing here is audited. Do not send real funds to anything built from this repo
 | [vault/contracts/pq](vault/contracts/pq/) | ML-DSA-44 verifier in plain Solidity, from Fireblocks Labs (MIT, unaudited), with context-string support added. Passes all 15 NIST, 129 browser-library and 180 Wycheproof test cases on a local chain. An owner action with it cost 1,451,996 gas on Arbitrum Sepolia. This is the one the deploy uses. |
 | [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same test cases, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
 | [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences, and the Medusa fuzzer checks the same six safety rules. Deployed on Arbitrum Sepolia, Robinhood Chain testnet and BNB Chain testnet. |
-| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 25 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
+| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 26 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
 
 ## Design
 
@@ -117,6 +117,18 @@ It takes two runs, 48 hours apart, because the vault makes every new agent wait 
 
 Later runs spend again as the daily budget refills. Leave "owner_label" as `v1`; a new label starts
 over with a new vault. On each network it finds the factory in deployments/, so the factory box can stay empty.
+
+## Volume report
+
+The "Volume report" workflow totals what AI agents spent through the vaults on each test network,
+per token and UTC day, from the vaults' own `AgentPaid` and `AgentCalled` events. It runs every
+day at 06:00 UTC, needs no secret and sends nothing. The totals are on the run's summary page,
+and every payment with its transaction is in the run's "volume" file.
+
+Each payment is counted once, on the chain where it left the vault. A bridge or private payout
+that lands on another chain isn't counted again, and every row carries its transaction hash so a
+combined dashboard can drop duplicates. Payments the vault refuses leave nothing on-chain; the
+Agent run summary lists those.
 
 ## Security
 
