@@ -2,6 +2,7 @@
 name = "assetclaw-pq-verifier"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 license = "MIT OR Apache-2.0"
 description = "ML-DSA-44 (FIPS 204) signature verifier as an Arbitrum Stylus contract"
 

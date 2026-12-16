@@ -28,3 +28,7 @@ private payouts check recipients.
 
 Report problems privately through https://github.com/assetclaw-labs/security rather than in a
 public issue.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). The pq-verifier depends on the RustCrypto ml-dsa crate, which is licensed MIT or Apache-2.0.
