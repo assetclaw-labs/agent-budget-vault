@@ -2,7 +2,8 @@
 // day, read from the vaults' own events (see src/volume.ts). Reads only; needs no key. Run by
 // .github/workflows/volume.yml.
 //
-//   NETWORKS   optional; comma-separated, default every network with a file in deployments/
+//   NETWORKS   optional; comma-separated. Default: the Arbitrum chains with a file in deployments/.
+//              BNB Smart Chain testnet's public RPC refuses log reads, so it is left out unless named.
 //   OUT_DIR    optional; where to write volume-<network>.json (default: volume/)
 //   RPC_URL    optional, with one network only; defaults to the network's public RPC
 
@@ -15,7 +16,8 @@ import { NETWORKS } from "./networks.ts";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const outDir = path.resolve(process.env.OUT_DIR || path.join(root, "volume"));
-const wanted = (process.env.NETWORKS?.trim() || Object.keys(NETWORKS).join(","))
+const DEFAULT_NETWORKS = "arbitrum-sepolia,robinhood-testnet";
+const wanted = (process.env.NETWORKS?.trim() || DEFAULT_NETWORKS)
   .split(",")
   .map((s) => s.trim())
   .filter((id) => fs.existsSync(path.join(root, "deployments", `${id}.json`)));

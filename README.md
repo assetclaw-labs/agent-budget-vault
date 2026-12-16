@@ -121,7 +121,8 @@ over with a new vault. On each network it finds the factory in deployments/, so 
 ## Volume report
 
 The "Volume report" workflow totals what AI agents spent through the vaults on each test network,
-per token and UTC day, from the vaults' own `AgentPaid` and `AgentCalled` events. It runs every
+per token and UTC day, from the vaults' own `AgentPaid` and `AgentCalled` events. It covers
+Arbitrum Sepolia and Robinhood Chain testnet; BNB Chain testnet's public RPC refuses the log reads. It runs every
 day at 06:00 UTC, needs no secret and sends nothing. The totals are on the run's summary page,
 and every payment with its transaction is in the run's "volume" file.
 

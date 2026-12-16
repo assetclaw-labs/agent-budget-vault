@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       networks:
-        description: "Networks, comma-separated. Leave empty for every deployed network."
+        description: "Networks, comma-separated. Leave empty for Arbitrum Sepolia and Robinhood Chain testnet."
         required: false
         default: ""
   push:
