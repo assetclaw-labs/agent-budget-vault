@@ -1,0 +1,15 @@
+{
+  "network": "BNB Smart Chain testnet",
+  "chainId": 97,
+  "verifier": "0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE",
+  "keccakHelper": "0x3A506A53BC4Af9A2efB8eE54C24C544769a0D609",
+  "mlDsa44Verifier": "0x995Fc75f23acB843C72624164575e69444bF4ca8",
+  "demoOwnerKeyBlob": "0x1CA5f8B2e41D79F210ee373e646ADCDBD448797E",
+  "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
+  "demoVault": "0x2499D3eb3dDC09eDD0D895CBcA26756EF6Fa7485",
+  "ownerActionTx": "0x971e7c9d6cef3d6d6e29b29011af44266ca83100225c1fc7ff91fb328c9779aa",
+  "ownerActionGas": "1331023",
+  "deployedAt": "2026-12-16",
+  "deployedBy": "Deploy to BNB Chain testnet workflow, run 2, commit f2e33a2",
+  "note": "Copied from the run's summary page. Same deployer wallet and nonces as Arbitrum Sepolia, so the first contracts share addresses."
+}
