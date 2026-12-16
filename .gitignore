@@ -6,3 +6,4 @@ artifacts/
 cache/
 types/
 coverage/
+.tool-build/

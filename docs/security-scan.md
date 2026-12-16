@@ -26,12 +26,33 @@ Scanned again after the switch to the Solidity ML-DSA-44 verifier (commit 9a95e2
 
 The vault's own findings are the same as in the table above.
 
-To run it again:
+## Checks on every commit
+
+Since December 16, 2026, [CI](../.github/workflows/ci.yml) runs Slither on every push and pull
+request and fails on any High or Medium finding that isn't one of the seven reviewed above, listed in
+[slither-reviewed.json](slither-reviewed.json). Low and Informational findings are listed in the run
+summary but don't fail it. The same run also does:
+
+- **Medusa fuzzing.** Trail of Bits' Medusa (v1.5.1) fuzzes the vault's six safety rules for five
+  minutes, through [VaultMedusa.sol](../vault/test/medusa/VaultMedusa.sol). Locally, about 350,000
+  calls found no broken rule. To check that it can catch real bugs, we planted two: skipping the
+  recipient check broke two rules within seconds, and letting an agent spend twice its daily
+  budget broke one, after we added a check of what was left today to the test handler.
+- **Wycheproof.** Both ML-DSA-44 verifiers, the Solidity one and the Stylus one, give the expected
+  answer on all 180 of Google's Wycheproof verification cases (77 valid, 103 invalid). Wycheproof's
+  "zero public key" cases verify by design, because anyone can sign for such a key; a test checks
+  that the vault's key registration refuses every one of them.
+
+To run Slither yourself:
 
 ```
-pip install slither-analyzer
-# compile with any solc 0.8.28, then
-slither vault --solc-remaps "@openzeppelin/=vault/node_modules/@openzeppelin/" --exclude-dependencies
+pip install slither-analyzer==0.11.6
+cd vault && npm ci && npm run tool-build
+cd ../.tool-build && slither . --hardhat-ignore-compile --exclude-dependencies --json out.json
+cd ../vault && node scripts/slither-check.mjs ../.tool-build/out.json
 ```
+
+After reviewing a new finding and explaining it in the table above, add it to the list with
+`node scripts/slither-check.mjs ../.tool-build/out.json --write-reviewed`.
 
 A scan isn't an audit. The plan still keeps a deposit cap on mainnet until an outside review.

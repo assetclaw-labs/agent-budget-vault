@@ -22,6 +22,8 @@ Bad lengths, bad encodings and wrong signatures all return false; nothing revert
 - Correctness: matches all 15 NIST ACVP ML-DSA-44 sigVer cases (3 valid) and all 129 cases made with
   @noble/post-quantum 0.8.0, the library the website will use (26 valid; the rest are flipped bits,
   changed messages, wrong context, wrong key and bad lengths).
+  Also matches all 180 cases of Google's Wycheproof ML-DSA-44 verification set (Apache-2.0), in
+  tests/wycheproof-mldsa44-verify.json.
 - Size: 52,659 bytes raw, 15.0 KB compressed (`cargo stylus check`). Fits the old 24 KB limit, so it
   does not need ArbOS 61.
 - Gas (estimate): about 55k to 64k gas for the verification math, from the Stylus ink table applied to
@@ -33,7 +35,7 @@ Bad lengths, bad encodings and wrong signatures all return false; nothing revert
 
 ```
 rustup target add wasm32-unknown-unknown
-cargo test --release --test vectors
+cargo test --test vectors     # not --release: that profile's panic=abort breaks the test build
 cargo stylus check          # needs an RPC endpoint
 ```
 

@@ -70,13 +70,22 @@ cancel and expiry rules, and both recoveries and who can cancel them. 4 of them 
 (256 runs each).
 
 These tests use a stand-in verifier so they stay fast. The real Solidity verifier is tested in
-[agent/test/evm-verifier.test.ts](../agent/test/evm-verifier.test.ts) against all NIST and
-noble vectors and with a real vault; the Stylus one in [pq-verifier](../pq-verifier/).
+[agent/test/evm-verifier.test.ts](../agent/test/evm-verifier.test.ts) against all NIST, noble
+and Wycheproof test cases and with a real vault; the Stylus one in [pq-verifier](../pq-verifier/).
 
 Breaking any of these makes at least one test fail: the daily cap check, the approval reset, the
 recipient check, the pause check, the chain id or vault address in the signed message, the nonce,
 the key check, the 48-hour wait, the 14-day expiry, the guardian limit, the recovery wait and
 counting what a target pulled.
+
+The same six rules are fuzzed with Trail of Bits' [Medusa](https://github.com/crytic/medusa)
+through [test/medusa/VaultMedusa.sol](test/medusa/VaultMedusa.sol), which reuses the invariant
+test's handler. CI runs it for five minutes on every push. To run it yourself (needs `medusa` and
+`crytic-compile` installed):
+
+```
+npm run fuzz:medusa
+```
 
 The Slither scan results are in [docs/security-scan.md](../docs/security-scan.md).
 

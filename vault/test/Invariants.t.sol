@@ -63,9 +63,11 @@ contract VaultHandler is TestBase {
         calls++;
         _wait(dt);
         amount = bound(amount, 1, 150e6);
+        uint256 left = vault.available(agent, address(usdc));
         vm.prank(agent);
         try vault.pay(address(usdc), alice, amount) {
             payments++;
+            if (amount > left) _breaks("the agent paid more than was left in today's budget");
         } catch {}
     }
 
@@ -85,9 +87,11 @@ contract VaultHandler is TestBase {
             target = address(refunder);
             data = abi.encodeCall(RefundingRouter.bridge, (address(usdc), amount, alice));
         }
+        uint256 left = vault.available(agent, address(usdc));
         vm.prank(agent);
         try vault.execute(address(usdc), amount, target, data, bytes32(0)) {
             payments++;
+            if (amount > left) _breaks("the agent sent more than was left in today's budget");
         } catch {}
     }
 
@@ -198,7 +202,7 @@ contract VaultHandler is TestBase {
 }
 
 contract VaultInvariantsTest is VaultFixture {
-    VaultHandler handler;
+    VaultHandler public handler;
     RefundingRouter refunder;
     uint256 startBalance;
     uint256 startTime;

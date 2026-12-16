@@ -17,16 +17,17 @@ Nothing here is audited. Do not send real funds to anything built from this repo
 
 | Part | State |
 | --- | --- |
-| [vault/contracts/pq](vault/contracts/pq/) | ML-DSA-44 verifier in plain Solidity, from Fireblocks Labs (MIT, unaudited), with context-string support added. Passes all 15 NIST and 129 browser-library test vectors on a local chain. An owner action with it cost 1,451,996 gas on Arbitrum Sepolia. This is the one the deploy uses. |
-| [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same vectors, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
-| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences. Deployed on Arbitrum Sepolia and BNB Chain testnet; the workflow for Robinhood Chain testnet is ready. |
-| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 24 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
+| [vault/contracts/pq](vault/contracts/pq/) | ML-DSA-44 verifier in plain Solidity, from Fireblocks Labs (MIT, unaudited), with context-string support added. Passes all 15 NIST, 129 browser-library and 180 Wycheproof test cases on a local chain. An owner action with it cost 1,451,996 gas on Arbitrum Sepolia. This is the one the deploy uses. |
+| [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same test cases, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
+| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences, and the Medusa fuzzer checks the same six safety rules. Deployed on Arbitrum Sepolia, Robinhood Chain testnet and BNB Chain testnet. |
+| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 25 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
 
 ## Design
 
 See [docs/design.md](docs/design.md) for the vault's rules, the post-quantum owner key and how
-private payouts check recipients, and [docs/security-scan.md](docs/security-scan.md) for the code
-scan results.
+private payouts check recipients, [docs/security-scan.md](docs/security-scan.md) for the code
+scan results, and [SECURITY.md](SECURITY.md) for the threat model and what each check covers. Every
+push runs the tests, Slither and five minutes of Medusa fuzzing ([ci.yml](.github/workflows/ci.yml)).
 
 ## Deploy to the test network
 
@@ -120,7 +121,7 @@ over with a new vault. On each network it finds the factory in deployments/, so 
 ## Security
 
 Report problems privately through https://github.com/assetclaw-labs/security rather than in a
-public issue.
+public issue. [SECURITY.md](SECURITY.md) has the threat model.
 
 ## Licence
 

@@ -1,0 +1,147 @@
+# Runs on every push to main and every pull request. It deploys nothing and uses no secrets.
+#
+#   tests   vault tests (unit and invariant), agent typecheck and end-to-end tests,
+#           including all 180 Wycheproof ML-DSA-44 cases against the Solidity verifier
+#   rust    Stylus verifier tests: NIST, browser-library and Wycheproof cases
+#   slither static analysis; fails on a new High or Medium finding (docs/slither-reviewed.json)
+#   medusa  five minutes of fuzzing the vault's six safety rules
+#
+# See SECURITY.md for what each one covers.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            vault/package-lock.json
+            agent/package-lock.json
+
+      - name: Vault tests
+        working-directory: vault
+        run: |
+          npm ci
+          npx hardhat build
+          npm test
+
+      - name: Agent typecheck and tests
+        working-directory: agent
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            pq-verifier/target
+          key: cargo-${{ hashFiles('pq-verifier/Cargo.lock', 'pq-verifier/rust-toolchain.toml') }}
+
+      # rustup installs the version pinned in rust-toolchain.toml. Not --release: that profile
+      # uses panic=abort, which the test dependencies can't build with.
+      - name: Stylus verifier tests
+        working-directory: pq-verifier
+        run: cargo test
+
+  slither:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vault/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Slither
+        run: pip install slither-analyzer==0.11.6
+
+      - name: Build for Slither
+        working-directory: vault
+        run: |
+          npm ci
+          npm run tool-build
+
+      - name: Run Slither
+        working-directory: .tool-build
+        run: slither . --hardhat-ignore-compile --exclude-dependencies --json out.json || true
+
+      - name: Check for new High or Medium findings
+        working-directory: vault
+        run: node scripts/slither-check.mjs ../.tool-build/out.json
+
+  medusa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: vault/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+
+      # Medusa compiles through crytic-compile, which comes with Slither.
+      - name: Install Medusa
+        run: |
+          pip install slither-analyzer==0.11.6
+          go install github.com/crytic/medusa@v1.5.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Fuzz the vault's safety rules
+        working-directory: vault
+        run: |
+          npm ci
+          npm run fuzz:medusa

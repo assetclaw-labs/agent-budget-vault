@@ -1,0 +1,9 @@
+[
+  "incorrect-equality | function:cancelQueued | node:q.eta == 0",
+  "incorrect-equality | function:cancelQueued | node:q.selector == this.setGuardian.selector",
+  "incorrect-equality | function:cancelRecovery | node:recovery.kind == RecoveryKind.None",
+  "incorrect-equality | function:finishRecovery | node:r.kind == RecoveryKind.None",
+  "incorrect-equality | function:finishRecovery | node:r.kind == RecoveryKind.PqKey",
+  "reentrancy-balance | function:_callWithExactApproval | node:(ok,ret) = target.call(data)",
+  "reentrancy-no-eth | function:execute | node:spent = _callWithExactApproval(IERC20(token),amount,target,data)"
+]

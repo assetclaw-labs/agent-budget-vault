@@ -60,7 +60,8 @@ owner digest matching the vault's, a real ML-DSA-44 signature that fails for ano
 chain or vault, the MCP server's tools including a pause, and the deploy check that the workflow
 runs. Those use a stand-in verifier.
 
-5 more tests run the real Solidity verifier: all 15 NIST ACVP and 129 noble vectors through the
+6 more tests run the real Solidity verifier: all 15 NIST ACVP, 129 noble and 180 Wycheproof
+test cases through the
 adapter the vault uses, the code-hash pin, degenerate keys, and a real vault with a real ML-DSA-44
 owner action (about 1.33M gas). The Stylus verifier is tested in [pq-verifier](../pq-verifier/).
 

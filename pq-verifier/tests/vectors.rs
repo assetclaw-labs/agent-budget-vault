@@ -1,4 +1,4 @@
-//! Runs the verifier against NIST ACVP sigVer vectors (ML-DSA-44, external, pure)
+//! Runs the verifier against NIST ACVP sigVer vectors (ML-DSA-44, external, pure), Wycheproof
 //! and against signatures made by @noble/post-quantum (the browser library).
 use assetclaw_pq_verifier::verify_ml_dsa_44;
 use serde::Deserialize;
@@ -35,4 +35,13 @@ fn noble_browser_signatures() {
     let (n, v) = run("noble-vectors.json");
     println!("noble: {n} cases, {v} valid, all matched");
     assert!(n > 100);
+}
+
+#[test]
+fn wycheproof_verify() {
+    // Google/C2SP Wycheproof ML-DSA-44 verification cases (Apache-2.0), including wrong key and
+    // signature lengths, bad hint encodings, norm violations and over-long contexts.
+    let (n, v) = run("wycheproof-mldsa44-verify.json");
+    assert_eq!(n, 180);
+    println!("Wycheproof: {n} cases, {v} valid, all matched");
 }

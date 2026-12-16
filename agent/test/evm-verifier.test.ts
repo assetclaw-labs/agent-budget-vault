@@ -1,5 +1,5 @@
 // The plain-EVM ML-DSA-44 verifier (vault/contracts/pq) on Hardhat's in-process chain:
-// the NIST ACVP and noble test vectors through the adapter the vault uses, the code-hash pin,
+// the NIST ACVP, Wycheproof and noble test vectors through the adapter the vault uses, the code-hash pin,
 // degenerate keys, and a real vault with a real post-quantum owner signature.
 // Run `npx hardhat build` in ../vault first.
 
@@ -130,6 +130,20 @@ describe("EVM ML-DSA-44 verifier", () => {
     const vectors = load("noble-vectors.json");
     assert.equal(vectors.length, 129);
     assert.deepEqual(await runVectors(vectors), []);
+  });
+
+  it("matches all 180 Wycheproof ML-DSA-44 verification cases", async () => {
+    const vectors = load("wycheproof-mldsa44-verify.json") as (Vector & { flags: string[] })[];
+    assert.equal(vectors.length, 180);
+    assert.deepEqual(await runVectors(vectors), []);
+    // Wycheproof's "zero public key" cases verify, because anyone can sign for such a key.
+    // The vault never accepts one: registering the owner's key refuses it first.
+    const zeroKeys = new Set(vectors.filter((v) => v.flags.includes("ZeroPublicKey")).map((v) => v.pk));
+    assert.ok(zeroKeys.size > 0);
+    for (const pk of zeroKeys) {
+      const bytes = hexToBytes(h(pk.toLowerCase()));
+      if (bytes.length === PK_SIZE) assert.equal(isDegenerateKey(bytes), true, `zero key ${pk.slice(0, 16)}… not refused`);
+    }
   });
 
   it("refuses a key whose blob code doesn't match the pinned hash", async () => {
