@@ -3,7 +3,7 @@
 `AgentBudgetVault` holds an owner's stablecoins and lets AI agents spend them only inside the
 limits the owner set. `AgentBudgetVaultFactory` makes one vault per owner at a predictable address.
 
-Status: week 2 build. Tested locally only. Nothing is deployed. Unaudited.
+Status: week 3 build. Tested locally only. Nothing is deployed. Unaudited.
 
 ## What the vault enforces
 
@@ -17,26 +17,55 @@ Status: week 2 build. Tested locally only. Nothing is deployed. Unaudited.
   resets the approval to zero and checks how much actually left. Whatever was not pulled goes back
   into the agent's budget. Each call carries a `ref`, for example
   `keccak256(orderId, recipientsRoot)` for a private payout, so the owner can audit it later.
-- **Pause:** the owner or an optional guardian stops all agent spending. Only the owner resumes.
-  The guardian can do nothing else.
-- **Withdrawals:** owner only, and only to the wallet fixed when the vault was made. They work
-  while paused.
+- **Pause:** the owner's wallet or an optional guardian stops all agent spending. Resuming needs
+  both owner keys. The guardian can do nothing else, apart from cancelling queued changes and
+  recoveries.
+- **Withdrawals:** both owner keys, and only to the wallet fixed when the vault was made (changing
+  that wallet waits 48 hours). They work while paused.
 - **No ETH, no upgrade proxy, no admin key,** reentrancy guards on every function that moves money.
 
-## Not built yet (week 3)
+## Owner keys and the 48-hour wait
 
-Today the owner acts with a normal wallet signature and every setting changes at once. Week 3 puts
-each change that loosens limits behind a 48-hour timelock and a post-quantum (ML-DSA-44) owner
-signature checked by [pq-verifier](../pq-verifier/), adds a way to change the owner key, and moves
-the recipient-list root behind the same rules.
+Every owner action goes through `ownerAction(action, pqPublicKey, pqSignature)`. It must come from
+the owner's wallet and carry an ML-DSA-44 signature over
+`keccak256(op, chainid, vault, nonce, keccak256(action))`, checked by
+[pq-verifier](../pq-verifier/). The nonce moves on every use, so a signature works once, on one
+vault, on one chain, for one action.
+
+- **At once:** withdraw, unpause, revoke an agent, lower a cap, remove a wallet or contract,
+  shorten an agent's expiry.
+- **After 48 hours:** raise a cap, add a wallet or contract, add or extend an agent, change the
+  private-payout recipient root, the guardian, the withdrawal wallet or either owner key. Anyone can
+  run a queued change with `executeQueued` once the wait is over, within 14 days. The owner or
+  guardian can cancel it during the wait; the guardian can't cancel its own replacement.
+- **Wallet alone, at once:** `pause` and `revokeAgentNow`, so an owner can stop spending fast.
+
+## Key recovery
+
+Either owner key can replace the other after 14 days:
+
+- **Lost post-quantum key:** `startPqKeyRecovery` from the wallet. The post-quantum key
+  (`cancelRecoveryWithPq`) or the guardian (`cancelRecovery`) can stop it.
+- **Lost wallet:** `startWalletRecovery` with a post-quantum signature, which anyone can send. The
+  wallet or the guardian can stop it.
+
+`finishRecovery` runs it after the wait. One recovery at a time. Someone holding only one stolen
+key can keep starting recoveries, but can't move money or change a rule with it, so owners should
+watch for `RecoveryStarted` events.
 
 ## Tests
 
-39 tests: 36 unit tests, including a router that tries to pull more than approved, a router that
-tries to call back in, a router that pulls nothing and a token allowlisted as a target by mistake,
-plus 3 fuzz tests (256 runs each) that check no sequence of payments beats the refilling cap and
-no call spends more than the agent named. Breaking the daily cap check, the approval reset, the
-recipient check or the pause check each makes at least one test fail.
+64 tests, run against a stand-in verifier because Stylus contracts don't run in Hardhat (the real
+ML-DSA verifier has its own tests in [pq-verifier](../pq-verifier/)). They cover agent spending
+(a router that tries to pull more than approved, one that tries to call back in, one that pulls
+nothing, a token allowlisted as a target by mistake), the owner signature (a bad signature, the
+wrong key, a replay, a signature for another action, vault or chain, a wallet or key alone), the
+48-hour wait and its cancel and expiry rules, both recoveries and who can cancel them, plus 4 fuzz
+tests (256 runs each).
+
+Breaking any of these makes at least one test fail: the daily cap check, the approval reset, the
+recipient check, the pause check, the chain id or vault address in the signed message, the nonce,
+the key check, the 48-hour wait, the 14-day expiry, the guardian limit and the recovery wait.
 
 ```
 npm ci
@@ -53,7 +82,10 @@ download.
 | --- | --- |
 | Agent pays a wallet | about 61k (95k the first time) |
 | Agent calls a router or deposit | about 98k to 133k |
-| Owner withdraws | about 62k |
-| Make a vault | about 1.5M |
+| Owner action, not counting the post-quantum check | about 53k to 94k |
+| Post-quantum check (Stylus, estimate) | about 120k to 200k more |
+| Run a queued change | about 42k to 63k |
+| Make a vault | about 2.9M |
 
-On Arbitrum at 0.01 gwei, 133k gas is about 0.0000013 ETH.
+Vault runtime code is 13.4 KB and the factory 15.2 KB, under the 24 KB limit. On Arbitrum at
+0.01 gwei, 300k gas is about 0.000003 ETH.

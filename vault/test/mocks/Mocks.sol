@@ -50,11 +50,48 @@ contract GreedyRouter {
 /// Tries to call back into the vault while the vault is calling it.
 contract ReentrantRouter {
     function bridge(address token, uint256 amount, address) external {
-        AgentBudgetVault(msg.sender).execute(token, amount, address(this), abi.encodeCall(this.bridge, (token, amount, address(0))), bytes32(0));
+        AgentBudgetVault(msg.sender).execute(
+            token, amount, address(this), abi.encodeCall(this.bridge, (token, amount, address(0))), bytes32(0)
+        );
     }
 }
 
 /// Pulls nothing, so its approval must not survive the call.
 contract LazyRouter {
     function bridge(address, uint256, address) external {}
+}
+
+/// Stands in for the Stylus ML-DSA-44 verifier in local tests, which can't run Stylus.
+/// A "signature" here is keccak256(publicKey, message, context), so it is bound to the
+/// key, the exact message and the context just as a real signature is. The real
+/// verifier's maths is tested separately in ../../pq-verifier.
+contract MockPqVerifier {
+    function sign(bytes memory publicKey, bytes memory message, bytes memory context)
+        public
+        pure
+        returns (bytes memory)
+    {
+        return abi.encodePacked(keccak256(abi.encode(publicKey, message, context)));
+    }
+
+    function verifyWithContext(
+        bytes calldata publicKey,
+        bytes calldata message,
+        bytes calldata context,
+        bytes calldata signature
+    ) external pure returns (bool) {
+        return keccak256(signature) == keccak256(sign(publicKey, message, context));
+    }
+
+    function verify(bytes calldata publicKey, bytes calldata message, bytes calldata signature)
+        external
+        pure
+        returns (bool)
+    {
+        return keccak256(signature) == keccak256(sign(publicKey, message, ""));
+    }
+
+    function keyHash(bytes calldata publicKey) external pure returns (bytes32) {
+        return keccak256(publicKey);
+    }
 }

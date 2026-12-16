@@ -11,6 +11,7 @@ interface Vm {
     function expectRevert(bytes4) external;
     function expectRevert() external;
     function assume(bool) external;
+    function chainId(uint256) external;
 }
 
 abstract contract TestBase {

@@ -5,12 +5,22 @@ import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.so
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {AgentBudgetVault} from "../contracts/AgentBudgetVault.sol";
 import {AgentBudgetVaultFactory} from "../contracts/AgentBudgetVaultFactory.sol";
+import {IPqVerifier} from "../contracts/IPqVerifier.sol";
 import {TestBase} from "./utils/TestBase.sol";
 import {
-    MockToken, MockRouter, MockPrivacyDeposit, GreedyRouter, ReentrantRouter, LazyRouter
+    MockToken,
+    MockRouter,
+    MockPrivacyDeposit,
+    GreedyRouter,
+    ReentrantRouter,
+    LazyRouter,
+    MockPqVerifier
 } from "./mocks/Mocks.sol";
 
-contract AgentBudgetVaultTest is TestBase {
+/// Shared set-up: a vault with one agent, one token, one recipient and two approved
+/// contracts, all added through the real owner flow (post-quantum signature, then the
+/// 48-hour wait).
+abstract contract VaultFixture is TestBase {
     uint128 constant PER_PAYMENT = 100e6;
     uint128 constant PER_DAY = 300e6;
     uint256 constant START = 1_800_000_000;
@@ -22,6 +32,10 @@ contract AgentBudgetVaultTest is TestBase {
     address alice = address(0xA1);
     address mallory = address(0xBAD);
 
+    bytes PQ_KEY = bytes("owner ML-DSA-44 public key (stand-in)");
+    bytes OTHER_PQ_KEY = bytes("someone else's ML-DSA-44 key");
+
+    MockPqVerifier pq;
     AgentBudgetVaultFactory factory;
     AgentBudgetVault vault;
     MockToken usdc;
@@ -29,31 +43,64 @@ contract AgentBudgetVaultTest is TestBase {
     MockRouter router;
     MockPrivacyDeposit privacy;
 
-    function setUp() public {
-        vm.warp(START);
-        factory = new AgentBudgetVaultFactory();
+    function setUp() public virtual {
+        vm.warp(START - 3 days);
+        pq = new MockPqVerifier();
+        factory = new AgentBudgetVaultFactory(IPqVerifier(address(pq)));
         usdc = new MockToken("USD Coin", "USDC");
         other = new MockToken("Other", "OTH");
         router = new MockRouter();
         privacy = new MockPrivacyDeposit();
 
         vm.prank(owner);
-        vault = AgentBudgetVault(factory.createVault(withdrawTo, guardian));
+        vault = AgentBudgetVault(factory.createVault(keccak256(PQ_KEY), withdrawTo, guardian));
 
         usdc.mint(address(vault), 10_000e6);
         other.mint(address(vault), 10_000e6);
 
-        vm.startPrank(owner);
-        vault.setAgent(agent, uint64(START + 30 days));
-        vault.setTokenLimit(agent, address(usdc), PER_PAYMENT, PER_DAY);
-        vault.setRecipientAllowed(alice, true);
-        vault.setCallAllowed(address(router), MockRouter.bridge.selector, true);
-        vault.setCallAllowed(address(router), MockRouter.bridgeHalf.selector, true);
-        vault.setCallAllowed(address(router), MockRouter.fail.selector, true);
-        vault.setCallAllowed(address(privacy), MockPrivacyDeposit.deposit.selector, true);
-        vm.stopPrank();
+        bytes[] memory actions = new bytes[](7);
+        actions[0] = abi.encodeCall(AgentBudgetVault.setAgent, (agent, uint64(START + 30 days)));
+        actions[1] = abi.encodeCall(AgentBudgetVault.setTokenLimit, (agent, address(usdc), PER_PAYMENT, PER_DAY));
+        actions[2] = abi.encodeCall(AgentBudgetVault.setRecipientAllowed, (alice, true));
+        actions[3] = abi.encodeCall(AgentBudgetVault.setCallAllowed, (address(router), MockRouter.bridge.selector, true));
+        actions[4] =
+            abi.encodeCall(AgentBudgetVault.setCallAllowed, (address(router), MockRouter.bridgeHalf.selector, true));
+        actions[5] = abi.encodeCall(AgentBudgetVault.setCallAllowed, (address(router), MockRouter.fail.selector, true));
+        actions[6] = abi.encodeCall(
+            AgentBudgetVault.setCallAllowed, (address(privacy), MockPrivacyDeposit.deposit.selector, true)
+        );
+        uint256 firstNonce = vault.nonce();
+        for (uint256 i = 0; i < actions.length; i++) {
+            _act(actions[i]);
+        }
+        vm.warp(START);
+        for (uint256 i = 0; i < actions.length; i++) {
+            vault.executeQueued(firstNonce + i, actions[i]);
+        }
     }
 
+    function _sign(bytes memory key, bytes32 digest) internal view returns (bytes memory) {
+        return pq.sign(key, abi.encodePacked(digest), vault.PQ_CONTEXT());
+    }
+
+    /// Owner action with a valid post-quantum signature. Returns the queue id (zero if it ran at once).
+    function _act(bytes memory action) internal returns (bytes32) {
+        bytes memory sig = _sign(PQ_KEY, vault.actionDigest(action, vault.nonce()));
+        vm.prank(owner);
+        return vault.ownerAction(action, PQ_KEY, sig);
+    }
+
+    /// Owner action that loosens limits: queue it, wait 48 hours, run it.
+    function _actAndWait(bytes memory action) internal {
+        uint256 n = vault.nonce();
+        bytes32 id = _act(action);
+        require(id != bytes32(0), "expected the action to be queued");
+        vm.warp(block.timestamp + 48 hours);
+        vault.executeQueued(n, action);
+    }
+}
+
+contract AgentSpendingTest is VaultFixture {
     // ---------------- direct payments ----------------
 
     function test_agentPaysApprovedWallet() public {
@@ -103,9 +150,8 @@ contract AgentBudgetVaultTest is TestBase {
         vault.pay(address(usdc), mallory, 1e6);
     }
 
-    function test_removedRecipientReverts() public {
-        vm.prank(owner);
-        vault.setRecipientAllowed(alice, false);
+    function test_removedRecipientRevertsAtOnce() public {
+        _act(abi.encodeCall(AgentBudgetVault.setRecipientAllowed, (alice, false)));
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.RecipientNotAllowed.selector, alice));
         vault.pay(address(usdc), alice, 1e6);
@@ -124,9 +170,9 @@ contract AgentBudgetVaultTest is TestBase {
         vault.pay(address(usdc), alice, 1e6);
     }
 
-    function test_revokedAgentCannotSpend() public {
+    function test_walletAloneRevokesAgentAtOnce() public {
         vm.prank(owner);
-        vault.revokeAgent(agent);
+        vault.revokeAgentNow(agent);
         vm.prank(agent);
         vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.NotAnAgent.selector, agent));
         vault.pay(address(usdc), alice, 1e6);
@@ -149,24 +195,20 @@ contract AgentBudgetVaultTest is TestBase {
         vault.pay(address(usdc), alice, 1e6);
 
         vm.prank(guardian);
-        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
+        vm.expectRevert(AgentBudgetVault.NotSelf.selector);
         vault.unpause();
 
-        vm.prank(owner);
-        vault.unpause();
+        _act(abi.encodeCall(AgentBudgetVault.unpause, ()));
         vm.prank(agent);
         vault.pay(address(usdc), alice, 1e6);
     }
 
-    function test_guardianCanOnlyPause() public {
-        vm.startPrank(guardian);
+    function test_guardianCannotActAsOwner() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        bytes memory sig = _sign(PQ_KEY, vault.actionDigest(action, vault.nonce()));
+        vm.prank(guardian);
         vm.expectRevert(AgentBudgetVault.NotOwner.selector);
-        vault.withdraw(address(usdc), 1e6);
-        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
-        vault.setAgent(guardian, uint64(START + 1 days));
-        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
-        vault.setRecipientAllowed(guardian, true);
-        vm.stopPrank();
+        vault.ownerAction(action, PQ_KEY, sig);
     }
 
     function test_strangerCannotPause() public {
@@ -178,18 +220,21 @@ contract AgentBudgetVaultTest is TestBase {
     // ---------------- withdrawals ----------------
 
     function test_withdrawGoesOnlyToPresetWalletEvenWhilePaused() public {
-        vm.startPrank(owner);
+        vm.prank(owner);
         vault.pause();
-        vault.withdraw(address(usdc), 1_000e6);
-        vm.stopPrank();
+        bytes32 id = _act(abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1_000e6)));
+        assertTrue(id == bytes32(0), "withdrawal runs at once");
         assertEq(usdc.balanceOf(withdrawTo), 1_000e6, "preset wallet paid");
         assertEq(usdc.balanceOf(owner), 0, "owner wallet untouched");
     }
 
-    function test_agentCannotWithdraw() public {
-        vm.prank(agent);
-        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
+    function test_nobodyCanCallSettingsDirectly() public {
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.NotSelf.selector);
         vault.withdraw(address(usdc), 1e6);
+        vm.prank(agent);
+        vm.expectRevert(AgentBudgetVault.NotSelf.selector);
+        vault.setTokenLimit(agent, address(usdc), 1_000e6, 1_000e6);
     }
 
     function test_vaultRejectsEther() public {
@@ -230,7 +275,9 @@ contract AgentBudgetVaultTest is TestBase {
         bytes memory data = abi.encodeWithSignature("sweep(address)", address(usdc));
         vm.prank(agent);
         vm.expectRevert(
-            abi.encodeWithSelector(AgentBudgetVault.CallNotAllowed.selector, address(router), bytes4(keccak256("sweep(address)")))
+            abi.encodeWithSelector(
+                AgentBudgetVault.CallNotAllowed.selector, address(router), bytes4(keccak256("sweep(address)"))
+            )
         );
         vault.execute(address(usdc), 1e6, address(router), data, bytes32(0));
     }
@@ -246,8 +293,7 @@ contract AgentBudgetVaultTest is TestBase {
     }
 
     function test_executeCannotTargetTheTokenEvenIfAllowed() public {
-        vm.prank(owner);
-        vault.setCallAllowed(address(usdc), usdc.transfer.selector, true);
+        _actAndWait(abi.encodeCall(AgentBudgetVault.setCallAllowed, (address(usdc), usdc.transfer.selector, true)));
         bytes memory data = abi.encodeCall(usdc.transfer, (mallory, 1e6));
         vm.prank(agent);
         vm.expectRevert(
@@ -258,8 +304,7 @@ contract AgentBudgetVaultTest is TestBase {
 
     function test_greedyRouterCannotPullMoreThanApproved() public {
         GreedyRouter greedy = new GreedyRouter();
-        vm.prank(owner);
-        vault.setCallAllowed(address(greedy), GreedyRouter.bridge.selector, true);
+        _actAndWait(abi.encodeCall(AgentBudgetVault.setCallAllowed, (address(greedy), GreedyRouter.bridge.selector, true)));
         bytes memory data = abi.encodeCall(GreedyRouter.bridge, (address(usdc), 10e6, mallory));
         vm.prank(agent);
         vm.expectRevert(
@@ -271,8 +316,7 @@ contract AgentBudgetVaultTest is TestBase {
 
     function test_reentryIsBlocked() public {
         ReentrantRouter evil = new ReentrantRouter();
-        vm.prank(owner);
-        vault.setCallAllowed(address(evil), ReentrantRouter.bridge.selector, true);
+        _actAndWait(abi.encodeCall(AgentBudgetVault.setCallAllowed, (address(evil), ReentrantRouter.bridge.selector, true)));
         bytes memory data = abi.encodeCall(ReentrantRouter.bridge, (address(usdc), 10e6, address(0)));
         vm.prank(agent);
         vm.expectRevert(ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
@@ -281,8 +325,7 @@ contract AgentBudgetVaultTest is TestBase {
 
     function test_unusedApprovalDoesNotSurvive() public {
         LazyRouter lazy = new LazyRouter();
-        vm.prank(owner);
-        vault.setCallAllowed(address(lazy), LazyRouter.bridge.selector, true);
+        _actAndWait(abi.encodeCall(AgentBudgetVault.setCallAllowed, (address(lazy), LazyRouter.bridge.selector, true)));
         bytes memory data = abi.encodeCall(LazyRouter.bridge, (address(usdc), 10e6, alice));
         vm.prank(agent);
         uint256 spent = vault.execute(address(usdc), 10e6, address(lazy), data, bytes32(0));
@@ -310,51 +353,43 @@ contract AgentBudgetVaultTest is TestBase {
         vm.stopPrank();
     }
 
-    // ---------------- owner settings ----------------
+    // ---------------- settings checks ----------------
 
     function test_cannotAllowCallsToAWallet() public {
-        vm.prank(owner);
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setCallAllowed, (mallory, bytes4(0x12345678), true));
+        uint256 n = vault.nonce();
+        _act(action);
+        vm.warp(block.timestamp + 48 hours);
         vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.NotAContract.selector, mallory));
-        vault.setCallAllowed(mallory, bytes4(0x12345678), true);
+        vault.executeQueued(n, action);
     }
 
     function test_cannotAllowCallsToTheVault() public {
-        vm.prank(owner);
+        bytes memory action =
+            abi.encodeCall(AgentBudgetVault.setCallAllowed, (address(vault), AgentBudgetVault.withdraw.selector, true));
+        uint256 n = vault.nonce();
+        _act(action);
+        vm.warp(block.timestamp + 48 hours);
         vm.expectRevert(AgentBudgetVault.BadAddress.selector);
-        vault.setCallAllowed(address(vault), AgentBudgetVault.withdraw.selector, true);
+        vault.executeQueued(n, action);
     }
 
     function test_paymentCapAboveDailyCapReverts() public {
+        // Lowering the daily cap below the payment cap is tightening, so it runs at once and reverts.
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setTokenLimit, (agent, address(usdc), 100e6, 50e6));
+        bytes memory sig = _sign(PQ_KEY, vault.actionDigest(action, vault.nonce()));
         vm.prank(owner);
         vm.expectRevert(AgentBudgetVault.BadLimits.selector);
-        vault.setTokenLimit(agent, address(usdc), 301e6, 300e6);
+        vault.ownerAction(action, PQ_KEY, sig);
     }
 
     function test_ownerCannotBeAnAgent() public {
-        vm.prank(owner);
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setAgent, (owner, uint64(START + 10 days)));
+        uint256 n = vault.nonce();
+        _act(action);
+        vm.warp(block.timestamp + 48 hours);
         vm.expectRevert(AgentBudgetVault.BadAddress.selector);
-        vault.setAgent(owner, uint64(START + 1 days));
-    }
-
-    function test_pastExpiryReverts() public {
-        vm.prank(owner);
-        vm.expectRevert(AgentBudgetVault.BadExpiry.selector);
-        vault.setAgent(address(0xC0FFEE), uint64(START));
-    }
-
-    function test_onlyOwnerChangesSettings() public {
-        vm.startPrank(agent);
-        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
-        vault.setTokenLimit(agent, address(usdc), 1_000e6, 1_000e6);
-        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
-        vault.setRecipientAllowed(mallory, true);
-        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
-        vault.setCallAllowed(address(router), bytes4(0xdeadbeef), true);
-        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
-        vault.setGuardian(agent);
-        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
-        vault.setPrivateRecipientsRoot(bytes32(uint256(1)));
-        vm.stopPrank();
+        vault.executeQueued(n, action);
     }
 
     // ---------------- fuzz ----------------
@@ -406,36 +441,339 @@ contract AgentBudgetVaultTest is TestBase {
     }
 }
 
+contract OwnerKeysTest is VaultFixture {
+    // ---------------- post-quantum signature ----------------
+
+    function test_withdrawNeedsThePostQuantumSignature() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.BadPqSignature.selector);
+        vault.ownerAction(action, PQ_KEY, hex"00");
+    }
+
+    function test_wrongPostQuantumKeyReverts() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        bytes memory sig = _sign(OTHER_PQ_KEY, vault.actionDigest(action, vault.nonce()));
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.WrongPqKey.selector);
+        vault.ownerAction(action, OTHER_PQ_KEY, sig);
+    }
+
+    function test_signatureForOneActionCannotRunAnother() public {
+        bytes memory signed = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        bytes memory sent = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 9_000e6));
+        bytes memory sig = _sign(PQ_KEY, vault.actionDigest(signed, vault.nonce()));
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.BadPqSignature.selector);
+        vault.ownerAction(sent, PQ_KEY, sig);
+    }
+
+    function test_signatureCannotBeReplayed() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        bytes memory sig = _sign(PQ_KEY, vault.actionDigest(action, vault.nonce()));
+        vm.startPrank(owner);
+        vault.ownerAction(action, PQ_KEY, sig);
+        vm.expectRevert(AgentBudgetVault.BadPqSignature.selector);
+        vault.ownerAction(action, PQ_KEY, sig);
+        vm.stopPrank();
+        assertEq(usdc.balanceOf(withdrawTo), 1e6, "paid once");
+    }
+
+    function test_signatureForAnotherVaultFails() public {
+        address owner2 = address(0x2222);
+        vm.prank(owner2);
+        AgentBudgetVault vault2 = AgentBudgetVault(factory.createVault(keccak256(PQ_KEY), withdrawTo, address(0)));
+        usdc.mint(address(vault2), 100e6);
+        bytes memory action = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        // Signed for vault 1, sent to vault 2 (same key, same nonce).
+        bytes memory sig = _sign(PQ_KEY, vault.actionDigest(action, vault2.nonce()));
+        vm.prank(owner2);
+        vm.expectRevert(AgentBudgetVault.BadPqSignature.selector);
+        vault2.ownerAction(action, PQ_KEY, sig);
+    }
+
+    function test_signatureForAnotherChainFails() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        bytes memory sig = _sign(PQ_KEY, vault.actionDigest(action, vault.nonce()));
+        vm.chainId(block.chainid + 1);
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.BadPqSignature.selector);
+        vault.ownerAction(action, PQ_KEY, sig);
+    }
+
+    function test_postQuantumKeyAloneCannotAct() public {
+        // Anyone holding only the post-quantum key still needs the owner's wallet.
+        bytes memory action = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        bytes memory sig = _sign(PQ_KEY, vault.actionDigest(action, vault.nonce()));
+        vm.prank(mallory);
+        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
+        vault.ownerAction(action, PQ_KEY, sig);
+    }
+
+    function test_unknownActionReverts() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.pay, (address(usdc), mallory, 1e6));
+        bytes memory sig = _sign(PQ_KEY, vault.actionDigest(action, vault.nonce()));
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.UnknownAction.selector, AgentBudgetVault.pay.selector));
+        vault.ownerAction(action, PQ_KEY, sig);
+    }
+
+    // ---------------- 48-hour wait ----------------
+
+    function test_raisingACapWaits48Hours() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setTokenLimit, (agent, address(usdc), 500e6, 1_000e6));
+        uint256 n = vault.nonce();
+        bytes32 id = _act(action);
+        assertTrue(id != bytes32(0), "queued");
+        (uint128 perPayment,) = vault.limits(agent, address(usdc));
+        assertEq(perPayment, PER_PAYMENT, "unchanged for now");
+
+        vm.warp(block.timestamp + 48 hours - 1);
+        vm.expectRevert();
+        vault.executeQueued(n, action);
+
+        vm.warp(block.timestamp + 1);
+        vault.executeQueued(n, action);
+        (perPayment,) = vault.limits(agent, address(usdc));
+        assertEq(perPayment, 500e6, "raised after 48 hours");
+    }
+
+    function test_loweringACapIsImmediate() public {
+        bytes32 id = _act(abi.encodeCall(AgentBudgetVault.setTokenLimit, (agent, address(usdc), 10e6, 20e6)));
+        assertTrue(id == bytes32(0), "ran at once");
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.OverPaymentCap.selector, 11e6, 10e6));
+        vault.pay(address(usdc), alice, 11e6);
+    }
+
+    function test_newRecipientWaits48Hours() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setRecipientAllowed, (mallory, true));
+        uint256 n = vault.nonce();
+        _act(action);
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.RecipientNotAllowed.selector, mallory));
+        vault.pay(address(usdc), mallory, 1e6);
+
+        vm.warp(block.timestamp + 48 hours);
+        vault.executeQueued(n, action);
+        vm.prank(agent);
+        vault.pay(address(usdc), mallory, 1e6);
+        assertEq(usdc.balanceOf(mallory), 1e6, "paid after the wait");
+    }
+
+    function test_shorteningExpiryIsImmediateExtendingWaits() public {
+        bytes32 id = _act(abi.encodeCall(AgentBudgetVault.setAgent, (agent, uint64(START + 1 days))));
+        assertTrue(id == bytes32(0), "shortening ran at once");
+        id = _act(abi.encodeCall(AgentBudgetVault.setAgent, (agent, uint64(START + 60 days))));
+        assertTrue(id != bytes32(0), "extending queued");
+        (, uint64 expiry) = vault.agents(agent);
+        assertEq(expiry, START + 1 days, "still the short expiry");
+    }
+
+    function test_changingWithdrawWalletWaits48Hours() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setWithdrawTo, (mallory));
+        uint256 n = vault.nonce();
+        _act(action);
+        assertEq(vault.withdrawTo(), withdrawTo, "unchanged for now");
+        vm.warp(block.timestamp + 48 hours);
+        vault.executeQueued(n, action);
+        assertEq(vault.withdrawTo(), mallory, "changed after 48 hours");
+    }
+
+    function test_guardianCancelsAQueuedChange() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setWithdrawTo, (mallory));
+        uint256 n = vault.nonce();
+        bytes32 id = _act(action);
+        vm.prank(guardian);
+        vault.cancelQueued(id);
+        vm.warp(block.timestamp + 48 hours);
+        vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.NotQueued.selector, id));
+        vault.executeQueued(n, action);
+    }
+
+    function test_guardianCannotBlockItsOwnReplacement() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setGuardian, (address(0x7777)));
+        uint256 n = vault.nonce();
+        bytes32 id = _act(action);
+        vm.prank(guardian);
+        vm.expectRevert(AgentBudgetVault.GuardianCannotCancel.selector);
+        vault.cancelQueued(id);
+        vm.warp(block.timestamp + 48 hours);
+        vault.executeQueued(n, action);
+        assertEq(vault.guardian(), address(0x7777), "guardian replaced");
+    }
+
+    function test_strangerCannotCancel() public {
+        bytes32 id = _act(abi.encodeCall(AgentBudgetVault.setWithdrawTo, (mallory)));
+        vm.prank(mallory);
+        vm.expectRevert(AgentBudgetVault.NotOwnerOrGuardian.selector);
+        vault.cancelQueued(id);
+    }
+
+    function test_queuedChangeGoesStale() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setWithdrawTo, (mallory));
+        uint256 n = vault.nonce();
+        _act(action);
+        vm.warp(block.timestamp + 48 hours + 14 days + 1);
+        vm.expectRevert();
+        vault.executeQueued(n, action);
+    }
+
+    function test_changingTheQueuedActionDoesNotRunIt() public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setWithdrawTo, (alice));
+        bytes memory swapped = abi.encodeCall(AgentBudgetVault.setWithdrawTo, (mallory));
+        uint256 n = vault.nonce();
+        _act(action);
+        vm.warp(block.timestamp + 48 hours);
+        vm.expectRevert();
+        vault.executeQueued(n, swapped);
+    }
+
+    // ---------------- key recovery ----------------
+
+    function test_walletReplacesLostPostQuantumKeyAfter14Days() public {
+        bytes memory newKey = bytes("new ML-DSA-44 key");
+        vm.prank(owner);
+        vault.startPqKeyRecovery(keccak256(newKey));
+        vm.warp(block.timestamp + 14 days - 1);
+        vm.expectRevert();
+        vault.finishRecovery();
+        vm.warp(block.timestamp + 1);
+        vault.finishRecovery();
+        assertTrue(vault.pqKeyHash() == keccak256(newKey), "new key set");
+
+        // The old key no longer works; the new one does.
+        bytes memory action = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        bytes memory oldSig = _sign(PQ_KEY, vault.actionDigest(action, vault.nonce()));
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.WrongPqKey.selector);
+        vault.ownerAction(action, PQ_KEY, oldSig);
+        bytes memory newSig = _sign(newKey, vault.actionDigest(action, vault.nonce()));
+        vm.prank(owner);
+        vault.ownerAction(action, newKey, newSig);
+        assertEq(usdc.balanceOf(withdrawTo), 1e6, "withdrew with the new key");
+    }
+
+    function test_postQuantumKeyCancelsAStolenWalletsRecovery() public {
+        // Someone with the owner's wallet tries to swap in their own post-quantum key.
+        vm.prank(owner);
+        vault.startPqKeyRecovery(keccak256(OTHER_PQ_KEY));
+        bytes memory sig = _sign(PQ_KEY, vault.cancelRecoveryDigest(vault.nonce()));
+        vm.prank(mallory); // anyone can send it
+        vault.cancelRecoveryWithPq(PQ_KEY, sig);
+        vm.warp(block.timestamp + 14 days);
+        vm.expectRevert(AgentBudgetVault.NoRecovery.selector);
+        vault.finishRecovery();
+        assertTrue(vault.pqKeyHash() == keccak256(PQ_KEY), "key unchanged");
+    }
+
+    function test_postQuantumKeyReplacesLostWallet() public {
+        address newOwner = address(0x0E3);
+        bytes memory sig = _sign(PQ_KEY, vault.walletRecoveryDigest(newOwner, vault.nonce()));
+        vm.prank(mallory); // anyone can send it
+        vault.startWalletRecovery(newOwner, PQ_KEY, sig);
+        vm.warp(block.timestamp + 14 days);
+        vault.finishRecovery();
+        assertEq(vault.owner(), newOwner, "new wallet is owner");
+    }
+
+    function test_walletCancelsAStolenPostQuantumKeysRecovery() public {
+        bytes memory sig = _sign(PQ_KEY, vault.walletRecoveryDigest(mallory, vault.nonce()));
+        vault.startWalletRecovery(mallory, PQ_KEY, sig);
+        vm.prank(owner);
+        vault.cancelRecovery();
+        vm.warp(block.timestamp + 14 days);
+        vm.expectRevert(AgentBudgetVault.NoRecovery.selector);
+        vault.finishRecovery();
+        assertEq(vault.owner(), owner, "owner unchanged");
+    }
+
+    function test_guardianCancelsRecovery() public {
+        vm.prank(owner);
+        vault.startPqKeyRecovery(keccak256(OTHER_PQ_KEY));
+        vm.prank(guardian);
+        vault.cancelRecovery();
+        vm.warp(block.timestamp + 14 days);
+        vm.expectRevert(AgentBudgetVault.NoRecovery.selector);
+        vault.finishRecovery();
+    }
+
+    function test_strangerCannotStartOrCancelRecovery() public {
+        vm.prank(mallory);
+        vm.expectRevert(AgentBudgetVault.NotOwner.selector);
+        vault.startPqKeyRecovery(keccak256(OTHER_PQ_KEY));
+
+        bytes memory badSig = _sign(OTHER_PQ_KEY, vault.walletRecoveryDigest(mallory, vault.nonce()));
+        vm.prank(mallory);
+        vm.expectRevert(AgentBudgetVault.WrongPqKey.selector);
+        vault.startWalletRecovery(mallory, OTHER_PQ_KEY, badSig);
+
+        vm.prank(owner);
+        vault.startPqKeyRecovery(keccak256(bytes("k")));
+        vm.prank(mallory);
+        vm.expectRevert(AgentBudgetVault.NotOwnerOrGuardian.selector);
+        vault.cancelRecovery();
+    }
+
+    function test_onlyOneRecoveryAtATime() public {
+        vm.prank(owner);
+        vault.startPqKeyRecovery(keccak256(bytes("k")));
+        bytes memory sig = _sign(PQ_KEY, vault.walletRecoveryDigest(mallory, vault.nonce()));
+        vm.expectRevert(AgentBudgetVault.RecoveryPending.selector);
+        vault.startWalletRecovery(mallory, PQ_KEY, sig);
+    }
+
+    // ---------------- fuzz ----------------
+
+    /// No signature other than the right one ever authorises an owner action.
+    function testFuzz_randomSignaturesNeverWork(bytes calldata sig) public {
+        bytes memory action = abi.encodeCall(AgentBudgetVault.withdraw, (address(usdc), 1e6));
+        vm.assume(keccak256(sig) != keccak256(_sign(PQ_KEY, vault.actionDigest(action, vault.nonce()))));
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.BadPqSignature.selector);
+        vault.ownerAction(action, PQ_KEY, sig);
+    }
+}
+
 contract AgentBudgetVaultFactoryTest is TestBase {
     AgentBudgetVaultFactory factory;
     address owner = address(0xA11CE);
     address withdrawTo = address(0xB0B);
+    bytes32 keyHash = keccak256("owner key");
 
     function setUp() public {
-        factory = new AgentBudgetVaultFactory();
+        factory = new AgentBudgetVaultFactory(IPqVerifier(address(new MockPqVerifier())));
     }
 
     function test_createsVaultAtPredictedAddress() public {
-        address predicted = factory.predictVault(owner, withdrawTo, address(0));
+        address predicted = factory.predictVault(owner, keyHash, withdrawTo, address(0));
         vm.prank(owner);
-        address vault = factory.createVault(withdrawTo, address(0));
+        address vault = factory.createVault(keyHash, withdrawTo, address(0));
         assertEq(vault, predicted, "predicted address");
         assertEq(factory.vaultOf(owner), vault, "registered");
         assertEq(AgentBudgetVault(vault).owner(), owner, "owner");
         assertEq(AgentBudgetVault(vault).withdrawTo(), withdrawTo, "withdraw wallet");
+        assertTrue(AgentBudgetVault(vault).pqKeyHash() == keyHash, "post-quantum key");
+        assertEq(address(AgentBudgetVault(vault).verifier()), address(factory.verifier()), "verifier");
     }
 
     function test_oneVaultPerOwner() public {
         vm.startPrank(owner);
-        address vault = factory.createVault(withdrawTo, address(0));
+        address vault = factory.createVault(keyHash, withdrawTo, address(0));
         vm.expectRevert(abi.encodeWithSelector(AgentBudgetVaultFactory.VaultExists.selector, vault));
-        factory.createVault(withdrawTo, address(0));
+        factory.createVault(keyHash, withdrawTo, address(0));
         vm.stopPrank();
     }
 
     function test_zeroWithdrawWalletReverts() public {
         vm.prank(owner);
         vm.expectRevert(AgentBudgetVault.ZeroAddress.selector);
-        factory.createVault(address(0), address(0));
+        factory.createVault(keyHash, address(0), address(0));
+    }
+
+    function test_missingPostQuantumKeyReverts() public {
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.WrongPqKey.selector);
+        factory.createVault(bytes32(0), withdrawTo, address(0));
     }
 }

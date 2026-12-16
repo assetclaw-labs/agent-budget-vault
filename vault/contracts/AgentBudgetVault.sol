@@ -4,16 +4,21 @@ pragma solidity 0.8.28;
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import {IPqVerifier} from "./IPqVerifier.sol";
 
 /// @title AgentBudgetVault
 /// @notice Holds an owner's stablecoins and lets AI agents spend them only inside
 /// limits the owner set: a cap per payment, a daily cap that refills over 24 hours,
 /// an expiry, a token list, approved contracts and functions, and approved wallets.
-/// Agents sign with their own keys. The owner can withdraw at any time, only to the
-/// wallet fixed when the vault was made.
-/// @dev Week 2 build: the owner acts with a normal wallet signature. Week 3 puts every
-/// change that loosens limits behind a 48-hour timelock and a post-quantum (ML-DSA-44)
-/// owner signature. Unaudited. Do not deposit real funds.
+///
+/// The owner has two keys: a normal wallet and a post-quantum ML-DSA-44 key. Every
+/// owner action needs both: it is sent from the wallet and carries an ML-DSA-44
+/// signature, checked on-chain by the pq-verifier Stylus contract. Changes that
+/// tighten limits (or withdraw to the preset wallet) take effect at once. Changes
+/// that loosen limits wait 48 hours, and the owner or the guardian can cancel them
+/// in that time. If one key is lost, the other can replace it after 14 days, and
+/// either key or the guardian can cancel that.
+/// @dev Unaudited. Do not deposit real funds.
 contract AgentBudgetVault is ReentrancyGuard {
     using SafeERC20 for IERC20;
 
@@ -35,12 +40,44 @@ contract AgentBudgetVault is ReentrancyGuard {
         uint192 used;
     }
 
-    uint256 private constant DAY = 1 days;
+    struct Queued {
+        uint64 eta;
+        bytes4 selector;
+    }
 
-    address public immutable owner;
+    enum RecoveryKind {
+        None,
+        PqKey, // the wallet replaces a lost post-quantum key
+        Wallet // the post-quantum key replaces a lost wallet
+    }
+
+    struct Recovery {
+        RecoveryKind kind;
+        uint64 eta;
+        bytes32 value;
+    }
+
+    uint256 private constant DAY = 1 days;
+    uint256 public constant LOOSEN_DELAY = 48 hours;
+    uint256 public constant QUEUE_GRACE = 14 days;
+    uint256 public constant RECOVERY_DELAY = 14 days;
+
+    /// @notice Domain context for every ML-DSA-44 signature the vault accepts.
+    bytes public constant PQ_CONTEXT = "AssetClaw agent vault v1";
+    bytes32 public constant OP_ACTION = keccak256("OWNER_ACTION");
+    bytes32 public constant OP_WALLET_RECOVERY = keccak256("START_WALLET_RECOVERY");
+    bytes32 public constant OP_CANCEL_RECOVERY = keccak256("CANCEL_RECOVERY");
+
+    IPqVerifier public immutable verifier;
+
+    address public owner;
+    /// @notice keccak256 of the owner's 1312-byte ML-DSA-44 public key.
+    bytes32 public pqKeyHash;
+    /// @notice Counts post-quantum signatures used, so none can be replayed.
+    uint256 public nonce;
     /// @notice The only wallet withdrawals can go to.
-    address public immutable withdrawTo;
-    /// @notice Optional address that can pause agent spending and nothing else.
+    address public withdrawTo;
+    /// @notice Optional address that can pause and cancel pending changes, and nothing else.
     address public guardian;
     bool public paused;
     /// @notice Salted Merkle root of the owner's private recipient list. Never checked
@@ -53,6 +90,8 @@ contract AgentBudgetVault is ReentrancyGuard {
     mapping(address agent => mapping(address token => Usage)) internal _usage;
     mapping(address target => mapping(bytes4 selector => bool)) public allowedCalls;
     mapping(address recipient => bool) public allowedRecipients;
+    mapping(bytes32 id => Queued) public queued;
+    Recovery public recovery;
 
     event AgentSet(address indexed agent, uint64 expiry);
     event AgentRevoked(address indexed agent);
@@ -61,6 +100,9 @@ contract AgentBudgetVault is ReentrancyGuard {
     event RecipientAllowed(address indexed recipient, bool allowed);
     event PrivateRecipientsRootSet(bytes32 root);
     event GuardianSet(address indexed guardian);
+    event WithdrawToSet(address indexed withdrawTo);
+    event OwnerSet(address indexed owner);
+    event PqKeySet(bytes32 keyHash);
     event Paused(address indexed by);
     event Unpaused();
     event Withdrawn(address indexed token, address indexed to, uint256 amount);
@@ -68,8 +110,15 @@ contract AgentBudgetVault is ReentrancyGuard {
     event AgentCalled(
         address indexed agent, address indexed target, bytes4 selector, address token, uint256 spent, bytes32 ref
     );
+    event ActionQueued(bytes32 indexed id, uint256 indexed nonce, uint64 eta, bytes action);
+    event ActionExecuted(bytes32 indexed id);
+    event ActionCancelled(bytes32 indexed id, address by);
+    event RecoveryStarted(RecoveryKind kind, bytes32 value, uint64 eta);
+    event RecoveryCancelled(address by);
+    event RecoveryFinished(RecoveryKind kind, bytes32 value);
 
     error NotOwner();
+    error NotSelf();
     error NotOwnerOrGuardian();
     error ZeroAddress();
     error BadAddress();
@@ -86,18 +135,42 @@ contract AgentBudgetVault is ReentrancyGuard {
     error CallNotAllowed(address target, bytes4 selector);
     error NotAContract(address target);
     error SpentTooMuch(uint256 spent, uint256 amount);
+    error WrongPqKey();
+    error BadPqSignature();
+    error UnknownAction(bytes4 selector);
+    error NotQueued(bytes32 id);
+    error TooEarly(uint64 eta);
+    error Stale(uint64 eta);
+    error GuardianCannotCancel();
+    error RecoveryPending();
+    error NoRecovery();
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
         _;
     }
 
-    constructor(address owner_, address withdrawTo_, address guardian_) {
-        if (owner_ == address(0) || withdrawTo_ == address(0)) revert ZeroAddress();
+    /// @dev Settings change only through ownerAction or executeQueued, which call the
+    /// vault itself after the checks.
+    modifier onlySelf() {
+        if (msg.sender != address(this)) revert NotSelf();
+        _;
+    }
+
+    constructor(address owner_, bytes32 pqKeyHash_, IPqVerifier verifier_, address withdrawTo_, address guardian_) {
+        if (owner_ == address(0) || withdrawTo_ == address(0) || address(verifier_) == address(0)) {
+            revert ZeroAddress();
+        }
+        if (pqKeyHash_ == bytes32(0)) revert WrongPqKey();
         if (withdrawTo_ == address(this)) revert BadAddress();
         owner = owner_;
+        pqKeyHash = pqKeyHash_;
+        verifier = verifier_;
         withdrawTo = withdrawTo_;
         guardian = guardian_;
+        emit OwnerSet(owner_);
+        emit PqKeySet(pqKeyHash_);
+        emit WithdrawToSet(withdrawTo_);
         emit GuardianSet(guardian_);
     }
 
@@ -144,17 +217,163 @@ contract AgentBudgetVault is ReentrancyGuard {
     }
 
     // ------------------------------------------------------------------
-    // Owner
+    // Owner actions: wallet + post-quantum signature
     // ------------------------------------------------------------------
 
-    /// @notice Withdraw to the preset wallet. Works while paused.
-    function withdraw(address token, uint256 amount) external onlyOwner nonReentrant {
+    /// @notice The 32 bytes the owner signs with ML-DSA-44 (context PQ_CONTEXT) for an
+    /// owner action at `nonce_`.
+    function actionDigest(bytes calldata action, uint256 nonce_) external view returns (bytes32) {
+        return _digest(OP_ACTION, keccak256(action), nonce_);
+    }
+
+    /// @notice The 32 bytes to sign to start a wallet recovery at `nonce_`.
+    function walletRecoveryDigest(address newOwner, uint256 nonce_) external view returns (bytes32) {
+        return _digest(OP_WALLET_RECOVERY, keccak256(abi.encode(newOwner)), nonce_);
+    }
+
+    /// @notice The 32 bytes to sign to cancel the pending key recovery at `nonce_`.
+    function cancelRecoveryDigest(uint256 nonce_) external view returns (bytes32) {
+        Recovery memory r = recovery;
+        return _digest(OP_CANCEL_RECOVERY, keccak256(abi.encode(r.kind, r.value, r.eta)), nonce_);
+    }
+
+    /// @notice Run an owner action. `action` is the ABI-encoded call to one of the
+    /// settings functions below. It must come from the owner's wallet and carry an
+    /// ML-DSA-44 signature over actionDigest(action, nonce). Tightening changes and
+    /// withdrawals run at once; loosening changes are queued for 48 hours.
+    /// @return id The queue id, or zero if the action ran at once.
+    function ownerAction(bytes calldata action, bytes calldata pqPublicKey, bytes calldata pqSignature)
+        external
+        onlyOwner
+        nonReentrant
+        returns (bytes32 id)
+    {
+        uint256 used = _checkPq(OP_ACTION, keccak256(action), pqPublicKey, pqSignature);
+        if (_takesEffectNow(action)) {
+            _run(action);
+            return bytes32(0);
+        }
+        id = keccak256(abi.encode(used, action));
+        uint64 eta = uint64(block.timestamp + LOOSEN_DELAY);
+        queued[id] = Queued({eta: eta, selector: bytes4(action[:4])});
+        emit ActionQueued(id, used, eta, action);
+    }
+
+    /// @notice Run a queued action once its 48 hours have passed. Anyone can call this;
+    /// the owner already signed the action.
+    function executeQueued(uint256 queuedNonce, bytes calldata action) external nonReentrant {
+        bytes32 id = keccak256(abi.encode(queuedNonce, action));
+        Queued memory q = queued[id];
+        if (q.eta == 0) revert NotQueued(id);
+        if (block.timestamp < q.eta) revert TooEarly(q.eta);
+        if (block.timestamp > q.eta + QUEUE_GRACE) revert Stale(q.eta);
+        delete queued[id];
+        _run(action);
+        emit ActionExecuted(id);
+    }
+
+    /// @notice Cancel a queued change. The owner's wallet or the guardian can cancel,
+    /// except that the guardian cannot cancel a change of guardian.
+    function cancelQueued(bytes32 id) external {
+        Queued memory q = queued[id];
+        if (q.eta == 0) revert NotQueued(id);
+        if (msg.sender != owner) {
+            if (msg.sender != guardian) revert NotOwnerOrGuardian();
+            if (q.selector == this.setGuardian.selector) revert GuardianCannotCancel();
+        }
+        delete queued[id];
+        emit ActionCancelled(id, msg.sender);
+    }
+
+    // ------------------------------------------------------------------
+    // Quick safety switches: no post-quantum signature needed
+    // ------------------------------------------------------------------
+
+    /// @notice Stop all agent spending. The owner's wallet or the guardian can pause.
+    function pause() external {
+        if (msg.sender != owner && msg.sender != guardian) revert NotOwnerOrGuardian();
+        paused = true;
+        emit Paused(msg.sender);
+    }
+
+    /// @notice Revoke an agent at once with the owner's wallet alone.
+    function revokeAgentNow(address agent) external onlyOwner {
+        delete agents[agent];
+        emit AgentRevoked(agent);
+    }
+
+    // ------------------------------------------------------------------
+    // Key recovery
+    // ------------------------------------------------------------------
+
+    /// @notice Lost the post-quantum key: the wallet starts replacing it. Takes 14 days,
+    /// and either key or the guardian can cancel.
+    function startPqKeyRecovery(bytes32 newPqKeyHash) external onlyOwner {
+        if (newPqKeyHash == bytes32(0)) revert WrongPqKey();
+        _startRecovery(RecoveryKind.PqKey, newPqKeyHash);
+    }
+
+    /// @notice Lost the wallet: the post-quantum key starts replacing it. Anyone can send
+    /// this. Takes 14 days, and either key or the guardian can cancel.
+    function startWalletRecovery(address newOwner, bytes calldata pqPublicKey, bytes calldata pqSignature)
+        external
+        nonReentrant
+    {
+        if (newOwner == address(0)) revert ZeroAddress();
+        if (newOwner == address(this)) revert BadAddress();
+        _checkPq(OP_WALLET_RECOVERY, keccak256(abi.encode(newOwner)), pqPublicKey, pqSignature);
+        _startRecovery(RecoveryKind.Wallet, bytes32(uint256(uint160(newOwner))));
+    }
+
+    /// @notice The owner's wallet or the guardian cancels a pending recovery. Cancelling
+    /// only keeps things as they are, so either key alone may do it.
+    function cancelRecovery() external {
+        if (recovery.kind == RecoveryKind.None) revert NoRecovery();
+        if (msg.sender != owner && msg.sender != guardian) revert NotOwnerOrGuardian();
+        delete recovery;
+        emit RecoveryCancelled(msg.sender);
+    }
+
+    /// @notice The post-quantum key cancels a pending recovery. Anyone can send this.
+    function cancelRecoveryWithPq(bytes calldata pqPublicKey, bytes calldata pqSignature) external nonReentrant {
+        Recovery memory r = recovery;
+        if (r.kind == RecoveryKind.None) revert NoRecovery();
+        _checkPq(OP_CANCEL_RECOVERY, keccak256(abi.encode(r.kind, r.value, r.eta)), pqPublicKey, pqSignature);
+        delete recovery;
+        emit RecoveryCancelled(msg.sender);
+    }
+
+    /// @notice Finish a recovery once 14 days have passed. Anyone can call this.
+    function finishRecovery() external {
+        Recovery memory r = recovery;
+        if (r.kind == RecoveryKind.None) revert NoRecovery();
+        if (block.timestamp < r.eta) revert TooEarly(r.eta);
+        delete recovery;
+        if (r.kind == RecoveryKind.PqKey) {
+            pqKeyHash = r.value;
+            emit PqKeySet(r.value);
+        } else {
+            owner = address(uint160(uint256(r.value)));
+            emit OwnerSet(owner);
+        }
+        emit RecoveryFinished(r.kind, r.value);
+    }
+
+    // ------------------------------------------------------------------
+    // Settings: reachable only through ownerAction / executeQueued
+    // ------------------------------------------------------------------
+
+    function withdraw(address token, uint256 amount) external onlySelf {
         IERC20(token).safeTransfer(withdrawTo, amount);
         emit Withdrawn(token, withdrawTo, amount);
     }
 
-    /// @dev Loosens: moves behind the timelock in week 3.
-    function setAgent(address agent, uint64 expiry) external onlyOwner {
+    function unpause() external onlySelf {
+        paused = false;
+        emit Unpaused();
+    }
+
+    function setAgent(address agent, uint64 expiry) external onlySelf {
         if (agent == address(0)) revert ZeroAddress();
         if (agent == owner || agent == address(this)) revert BadAddress();
         if (expiry <= block.timestamp) revert BadExpiry();
@@ -162,23 +381,20 @@ contract AgentBudgetVault is ReentrancyGuard {
         emit AgentSet(agent, expiry);
     }
 
-    /// @notice Tightens, so it takes effect at once.
-    function revokeAgent(address agent) external onlyOwner {
+    function revokeAgent(address agent) external onlySelf {
         delete agents[agent];
         emit AgentRevoked(agent);
     }
 
-    /// @notice Set an agent's caps for a token. perDay of zero removes the token.
-    /// @dev Raising caps loosens: moves behind the timelock in week 3.
-    function setTokenLimit(address agent, address token, uint128 perPayment, uint128 perDay) external onlyOwner {
+    /// @notice perDay of zero removes the token.
+    function setTokenLimit(address agent, address token, uint128 perPayment, uint128 perDay) external onlySelf {
         if (token == address(0)) revert ZeroAddress();
         if (perPayment > perDay) revert BadLimits();
         limits[agent][token] = TokenLimit({perPayment: perPayment, perDay: perDay});
         emit TokenLimitSet(agent, token, perPayment, perDay);
     }
 
-    /// @dev Allowing loosens: moves behind the timelock in week 3.
-    function setCallAllowed(address target, bytes4 selector, bool allowed) external onlyOwner {
+    function setCallAllowed(address target, bytes4 selector, bool allowed) external onlySelf {
         if (allowed) {
             if (target == address(this)) revert BadAddress();
             if (target.code.length == 0) revert NotAContract(target);
@@ -187,40 +403,117 @@ contract AgentBudgetVault is ReentrancyGuard {
         emit CallAllowed(target, selector, allowed);
     }
 
-    /// @dev Allowing loosens: moves behind the timelock in week 3.
-    function setRecipientAllowed(address recipient, bool allowed) external onlyOwner {
+    function setRecipientAllowed(address recipient, bool allowed) external onlySelf {
         if (recipient == address(0)) revert ZeroAddress();
         if (recipient == address(this)) revert BadAddress();
         allowedRecipients[recipient] = allowed;
         emit RecipientAllowed(recipient, allowed);
     }
 
-    function setPrivateRecipientsRoot(bytes32 root) external onlyOwner {
+    function setPrivateRecipientsRoot(bytes32 root) external onlySelf {
         privateRecipientsRoot = root;
         emit PrivateRecipientsRootSet(root);
     }
 
-    function setGuardian(address guardian_) external onlyOwner {
+    function setGuardian(address guardian_) external onlySelf {
         guardian = guardian_;
         emit GuardianSet(guardian_);
     }
 
-    /// @notice Stop all agent spending. The owner or the guardian can pause.
-    function pause() external {
-        if (msg.sender != owner && msg.sender != guardian) revert NotOwnerOrGuardian();
-        paused = true;
-        emit Paused(msg.sender);
+    function setWithdrawTo(address withdrawTo_) external onlySelf {
+        if (withdrawTo_ == address(0)) revert ZeroAddress();
+        if (withdrawTo_ == address(this)) revert BadAddress();
+        withdrawTo = withdrawTo_;
+        emit WithdrawToSet(withdrawTo_);
     }
 
-    /// @notice Only the owner can resume agent spending.
-    function unpause() external onlyOwner {
-        paused = false;
-        emit Unpaused();
+    function setOwner(address owner_) external onlySelf {
+        if (owner_ == address(0)) revert ZeroAddress();
+        if (owner_ == address(this)) revert BadAddress();
+        owner = owner_;
+        emit OwnerSet(owner_);
+    }
+
+    function setPqKey(bytes32 pqKeyHash_) external onlySelf {
+        if (pqKeyHash_ == bytes32(0)) revert WrongPqKey();
+        pqKeyHash = pqKeyHash_;
+        emit PqKeySet(pqKeyHash_);
     }
 
     // ------------------------------------------------------------------
     // Internal
     // ------------------------------------------------------------------
+
+    function _digest(bytes32 op, bytes32 payloadHash, uint256 nonce_) internal view returns (bytes32) {
+        return keccak256(abi.encode(op, block.chainid, address(this), nonce_, payloadHash));
+    }
+
+    /// @dev Checks the key matches and the signature is valid for the current nonce,
+    /// then uses up that nonce. Returns the nonce used.
+    function _checkPq(bytes32 op, bytes32 payloadHash, bytes calldata pqPublicKey, bytes calldata pqSignature)
+        internal
+        returns (uint256 used)
+    {
+        if (keccak256(pqPublicKey) != pqKeyHash) revert WrongPqKey();
+        used = nonce;
+        bytes32 digest = _digest(op, payloadHash, used);
+        if (!verifier.verifyWithContext(pqPublicKey, abi.encodePacked(digest), PQ_CONTEXT, pqSignature)) {
+            revert BadPqSignature();
+        }
+        nonce = used + 1;
+    }
+
+    /// @dev True for withdrawals, unpausing and changes that only tighten limits.
+    function _takesEffectNow(bytes calldata action) internal view returns (bool) {
+        if (action.length < 4) revert UnknownAction(bytes4(0));
+        bytes4 s = bytes4(action[:4]);
+        bytes calldata args = action[4:];
+        if (s == this.withdraw.selector || s == this.unpause.selector || s == this.revokeAgent.selector) {
+            return true;
+        }
+        if (s == this.setTokenLimit.selector) {
+            (address agent, address token, uint128 perPayment, uint128 perDay) =
+                abi.decode(args, (address, address, uint128, uint128));
+            TokenLimit memory cur = limits[agent][token];
+            return perPayment <= cur.perPayment && perDay <= cur.perDay;
+        }
+        if (s == this.setCallAllowed.selector) {
+            (,, bool allowed) = abi.decode(args, (address, bytes4, bool));
+            return !allowed;
+        }
+        if (s == this.setRecipientAllowed.selector) {
+            (, bool allowed) = abi.decode(args, (address, bool));
+            return !allowed;
+        }
+        if (s == this.setAgent.selector) {
+            (address agent, uint64 expiry) = abi.decode(args, (address, uint64));
+            Agent memory cur = agents[agent];
+            return cur.active && expiry <= cur.expiry;
+        }
+        if (
+            s == this.setPrivateRecipientsRoot.selector || s == this.setGuardian.selector
+                || s == this.setWithdrawTo.selector || s == this.setOwner.selector || s == this.setPqKey.selector
+        ) {
+            return false;
+        }
+        revert UnknownAction(s);
+    }
+
+    function _run(bytes calldata action) internal {
+        (bool ok, bytes memory ret) = address(this).call(action);
+        if (!ok) {
+            assembly ("memory-safe") {
+                revert(add(ret, 32), mload(ret))
+            }
+        }
+    }
+
+    function _startRecovery(RecoveryKind kind, bytes32 value) internal {
+        if (recovery.kind != RecoveryKind.None) revert RecoveryPending();
+        uint64 eta = uint64(block.timestamp + RECOVERY_DELAY);
+        recovery = Recovery({kind: kind, eta: eta, value: value});
+        emit RecoveryStarted(kind, value, eta);
+    }
 
     function _useBudget(address agent, address token, uint256 amount) internal {
         if (paused) revert VaultPaused();

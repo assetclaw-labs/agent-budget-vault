@@ -1,6 +1,7 @@
 # Design notes
 
-Draft, December 2026. These describe what the vault will enforce; most of it is not built yet.
+Draft, December 2026. The vault rules, the post-quantum owner key and recovery below are built
+and tested locally (see [vault](../vault/)). Nothing is deployed and nothing is audited.
 
 ## Vault rules
 
@@ -10,8 +11,12 @@ Draft, December 2026. These describe what the vault will enforce; most of it is 
 - **Allow lists:** an agent may only call approved contracts and functions (for example a bridge
   router or a private-payout deposit contract) and only pay approved wallets. No arbitrary calls
   and no delegatecall.
-- **Timelock on loosening:** raising a cap, adding a wallet or contract, or changing the owner key
-  waits 48 hours. Tightening (pause, revoke, lower a cap) takes effect at once.
+- **Timelock on loosening:** raising a cap, adding a wallet or contract, extending an agent,
+  changing the recipient root, the guardian, the withdrawal wallet or either owner key waits
+  48 hours, and must then be run within 14 days. Anyone can run it once the wait is over. The owner
+  or the guardian can cancel it during the wait, except that the guardian can't cancel its own
+  replacement. Tightening (pause, revoke, lower a cap, remove a wallet or contract, shorten an
+  expiry), unpausing and withdrawals to the preset wallet take effect at once.
 - **Pause:** the owner, or an optional guardian that can only pause, stops all agent spending.
 - **Withdrawals:** only to the owner's preset wallet.
 - **Code hygiene:** no upgrade proxy or admin key on user vaults, reentrancy guards, SafeERC20,
@@ -28,8 +33,23 @@ own, and a future quantum computer that breaks wallet signatures still can't mov
 
 Agent spends use ordinary wallet signatures, so a stolen agent key loses at most one day's cap.
 
-The key is made in the browser and backed up encrypted by the owner. If it is lost, recovery with
-the wallet signature alone opens after a 14-day wait, which the post-quantum key can cancel.
+Pause and revoking an agent need only the wallet, so an owner can stop spending fast.
+
+The signed message is `keccak256(op, chainid, vault, nonce, keccak256(action))`, signed with the
+ML-DSA context string `AssetClaw agent vault v1`, so a signature can't be replayed, moved to another
+vault or chain, or reused for a different action.
+
+The key is made in the browser and backed up encrypted by the owner. Either key can replace the
+other after a 14-day wait:
+
+- **Lost post-quantum key:** the wallet starts recovery. The post-quantum key or the guardian can
+  cancel it.
+- **Lost wallet:** a post-quantum signature starts recovery, and anyone can send it. The wallet or
+  the guardian can cancel it.
+
+Only one recovery runs at a time. Known limit: someone who steals one key can keep starting
+recoveries that the owner has to cancel, but they can't move money or change a rule with one key
+alone. Owners should watch for recovery events.
 
 This does not make the chain itself post-quantum: Arbitrum and the token contracts still rely on
 today's signatures.
