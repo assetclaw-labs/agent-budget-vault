@@ -1,0 +1,90 @@
+# Deploys the post-quantum verifier (plain EVM: vault/contracts/pq) and the vault factory to the
+# BNB Smart Chain TEST network (chain 97), then checks both on-chain. Runs only when someone
+# taps "Run workflow" on GitHub. It refuses to run on any other chain.
+#
+# Needs one repository secret, BSC_TESTNET_DEPLOYER_KEY: the private key of a wallet made only
+# for testing, holding only free test BNB. See "Deploy to BNB Chain's test network" in the README.
+
+on:
+  workflow_dispatch:
+    inputs:
+      verifier_address:
+        description: "Verifier address from an earlier run (0x...), to reuse it. Leave empty to deploy a new one."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-bsc-testnet
+  cancel-in-progress: false
+
+env:
+  NETWORK: bsc-testnet
+  RPC_URL: https://data-seed-prebsc-1-s1.bnbchain.org:8545
+  CHAIN_ID_HEX: "0x61" # 97, BNB Smart Chain testnet
+  EXISTING_VERIFIER: ${{ inputs.verifier_address }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check the network is BNB Smart Chain testnet
+        run: |
+          got=$(curl -sS --fail -X POST -H 'content-type: application/json' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' "$RPC_URL" | jq -r .result)
+          if [ "$got" != "$CHAIN_ID_HEX" ]; then
+            echo "::error::The RPC reports chain $got, not BNB Smart Chain testnet ($CHAIN_ID_HEX). Stopping."
+            exit 1
+          fi
+
+      - name: Check the verifier address, if one was given
+        if: inputs.verifier_address != ''
+        run: |
+          if ! printf '%s' "$EXISTING_VERIFIER" | grep -qiE '^0x[0-9a-f]{40}$'; then
+            echo "::error::verifier_address must be 0x followed by 40 hex characters."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            vault/package-lock.json
+            agent/package-lock.json
+
+      - name: Install and build
+        run: |
+          (cd vault && npm ci && npx hardhat build)
+          (cd agent && npm ci)
+
+      - name: Check the test wallet and its balance
+        working-directory: agent
+        env:
+          DEPLOYER_KEY: ${{ secrets.BSC_TESTNET_DEPLOYER_KEY }}
+        run: node scripts/preflight.ts
+
+      - name: Run the tests first
+        run: |
+          (cd vault && npm test)
+          (cd agent && npm run typecheck && npm test)
+
+      - name: Deploy the verifier and the vault factory, and check everything on-chain
+        working-directory: agent
+        env:
+          DEPLOYER_KEY: ${{ secrets.BSC_TESTNET_DEPLOYER_KEY }}
+          VERIFIER_ADDRESS: ${{ inputs.verifier_address }}
+          OUT_FILE: ${{ runner.temp }}/bsc-testnet.json
+        run: node scripts/deploy-testnet.ts
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: bsc-testnet-addresses
+          path: ${{ runner.temp }}/bsc-testnet.json

@@ -1,11 +1,16 @@
-// Checks the RPC is Arbitrum Sepolia and the test wallet has enough test ETH, before anything
-// is deployed. Prints the wallet's address and balance, never the key.
+// Checks the RPC is the test network the workflow names and the test wallet has enough test
+// coin, before anything is deployed. Prints the wallet's address and balance, never the key.
+//
+//   NETWORK       arbitrum-sepolia (default) or bsc-testnet; see networks.ts
+//   DEPLOYER_KEY  from the network's repo secret
+//   RPC_URL       optional; the network's public RPC by default
 
 import { type Hex, createPublicClient, formatEther, http, parseEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { networkFromEnv } from "./networks.ts";
 
-const ARBITRUM_SEPOLIA = 421614;
-const MIN = parseEther(process.env.MIN_ETH || "0.01");
+const net = networkFromEnv();
+const MIN = parseEther(process.env.MIN_ETH || net.minToStart);
 
 function fail(msg: string): never {
   console.error(`::error::${msg}`);
@@ -13,15 +18,15 @@ function fail(msg: string): never {
 }
 
 const key = process.env.DEPLOYER_KEY?.trim();
-if (!key) fail("The SEPOLIA_DEPLOYER_KEY secret isn't set. Add it in the repo's Settings, then run again.");
-if (!/^(0x)?[0-9a-fA-F]{64}$/.test(key)) fail("SEPOLIA_DEPLOYER_KEY doesn't look like a private key (64 hex characters).");
+if (!key) fail(`The ${net.secret} secret isn't set. Add it in the repo's Settings, then run again.`);
+if (!/^(0x)?[0-9a-fA-F]{64}$/.test(key)) fail(`${net.secret} doesn't look like a private key (64 hex characters).`);
 const account = privateKeyToAccount((key.startsWith("0x") ? key : `0x${key}`) as Hex);
 
-const client = createPublicClient({ transport: http(process.env.RPC_URL || "https://sepolia-rollup.arbitrum.io/rpc") });
+const client = createPublicClient({ transport: http(process.env.RPC_URL || net.rpcUrl) });
 const chainId = await client.getChainId();
-if (chainId !== ARBITRUM_SEPOLIA) fail(`The RPC is on chain ${chainId}, not Arbitrum Sepolia (${ARBITRUM_SEPOLIA}). Stopping.`);
+if (chainId !== net.chain.id) fail(`The RPC is on chain ${chainId}, not ${net.name} (${net.chain.id}). Stopping.`);
 
 const balance = await client.getBalance({ address: account.address });
-console.log(`Test wallet ${account.address} has ${formatEther(balance)} Arbitrum Sepolia ETH.`);
+console.log(`Test wallet ${account.address} has ${formatEther(balance)} ${net.coin}.`);
 if (balance < MIN)
-  fail(`The test wallet ${account.address} needs at least ${formatEther(MIN)} Arbitrum Sepolia ETH. Get some from a faucet and run again.`);
+  fail(`The test wallet ${account.address} needs at least ${formatEther(MIN)} ${net.coin}. ${net.faucetHint}`);

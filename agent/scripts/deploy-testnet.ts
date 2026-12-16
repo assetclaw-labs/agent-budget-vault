@@ -1,9 +1,11 @@
-// Deploys the post-quantum verifier (plain EVM, vault/contracts/pq) and the vault factory to
-// Arbitrum Sepolia, then checks both on-chain. Run by .github/workflows/deploy-sepolia.yml.
+// Deploys the post-quantum verifier (plain EVM, vault/contracts/pq) and the vault factory to a
+// test network, then checks both on-chain. Run by .github/workflows/deploy-sepolia.yml and
+// deploy-bsc-testnet.yml.
 //
+//   NETWORK           arbitrum-sepolia (default) or bsc-testnet; see networks.ts
 //   DEPLOYER_KEY      key of a test-only wallet (from the repo secret; never printed)
 //   VERIFIER_ADDRESS  optional; an MlDsaEvmVerifier already deployed by an earlier run, to reuse
-//   RPC_URL           optional; defaults to the public Arbitrum Sepolia RPC
+//   RPC_URL           optional; defaults to the network's public RPC
 //   OUT_FILE          optional; where to write the addresses as JSON
 
 import { randomBytes } from "node:crypto";
@@ -23,12 +25,12 @@ import {
   parseEther,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { arbitrumSepolia } from "viem/chains";
 import { type Vector, checkVerifier, deployFactoryAndCheck, readArtifact } from "../src/deploy.ts";
 import { mlDsaSigner } from "../src/owner.ts";
+import { networkFromEnv } from "./networks.ts";
 import { PK_SIZE, deployEvmVerifier, deployRawCode, evmVaultKey, prepareBlob, registerPqKeyFromSeed } from "../src/pqblob.ts";
 
-const ARBITRUM_SEPOLIA = 421614;
+const net = networkFromEnv();
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "../..");
 
@@ -41,18 +43,18 @@ const key = process.env.DEPLOYER_KEY?.trim();
 if (!key || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) fail("DEPLOYER_KEY is missing or isn't a 32-byte hex key.");
 const verifierEnv = process.env.VERIFIER_ADDRESS?.trim();
 if (verifierEnv && !/^0x[0-9a-fA-F]{40}$/.test(verifierEnv)) fail("VERIFIER_ADDRESS isn't an address.");
-const rpcUrl = process.env.RPC_URL || "https://sepolia-rollup.arbitrum.io/rpc";
+const rpcUrl = process.env.RPC_URL || net.rpcUrl;
 
 const transport = http(rpcUrl);
-const client = createPublicClient({ chain: arbitrumSepolia, transport }) as PublicClient;
+const client = createPublicClient({ chain: net.chain, transport }) as PublicClient;
 const chainId = await client.getChainId();
-if (chainId !== ARBITRUM_SEPOLIA) fail(`The RPC is on chain ${chainId}, not Arbitrum Sepolia (${ARBITRUM_SEPOLIA}). Stopping.`);
+if (chainId !== net.chain.id) fail(`The RPC is on chain ${chainId}, not ${net.name} (${net.chain.id}). Stopping.`);
 
 const account = privateKeyToAccount((key.startsWith("0x") ? key : `0x${key}`) as Hex);
-const deployer = createWalletClient({ chain: arbitrumSepolia, transport, account });
+const deployer = createWalletClient({ chain: net.chain, transport, account });
 const balance = await client.getBalance({ address: account.address });
-console.log(`Deployer ${account.address} has ${formatEther(balance)} test ETH.`);
-if (balance < parseEther("0.005")) fail("The deployer needs at least 0.005 Arbitrum Sepolia ETH for this step.");
+console.log(`Deployer ${account.address} has ${formatEther(balance)} ${net.coin}.`);
+if (balance < parseEther(net.minToDeploy)) fail(`The deployer needs at least ${net.minToDeploy} ${net.coin} for this step.`);
 
 const vaultDir = path.join(root, "vault");
 
@@ -105,7 +107,7 @@ const result = await deployFactoryAndCheck(client, deployer, {
 if (!result.brokenSignatureRejected) fail("A broken post-quantum signature was not rejected.");
 
 const out = {
-  network: "Arbitrum Sepolia",
+  network: net.name,
   chainId,
   verifier,
   keccakHelper: helper,
@@ -121,8 +123,8 @@ const out = {
 console.log(JSON.stringify(out, null, 2));
 if (process.env.OUT_FILE) fs.writeFileSync(process.env.OUT_FILE, `${JSON.stringify(out, null, 2)}\n`);
 
-const link = (a: string, kind = "address") => `[\`${a}\`](https://sepolia.arbiscan.io/${kind}/${a})`;
-const summary = `## Deployed to Arbitrum Sepolia
+const link = (a: string, kind = "address") => `[\`${a}\`](${net.explorer}/${kind}/${a})`;
+const summary = `## Deployed to ${net.name}
 
 | Contract | Address |
 | --- | --- |

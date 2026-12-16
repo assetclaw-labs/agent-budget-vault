@@ -26,6 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  NETWORK: arbitrum-sepolia
   RPC_URL: https://sepolia-rollup.arbitrum.io/rpc
   CHAIN_ID_HEX: "0x66eee" # 421614, Arbitrum Sepolia
   EXISTING_VERIFIER: ${{ inputs.verifier_address }}
@@ -86,7 +87,7 @@ jobs:
           DEPLOYER_KEY: ${{ secrets.SEPOLIA_DEPLOYER_KEY }}
           VERIFIER_ADDRESS: ${{ inputs.verifier_address }}
           OUT_FILE: ${{ runner.temp }}/arbitrum-sepolia.json
-        run: node scripts/deploy-sepolia.ts
+        run: node scripts/deploy-testnet.ts
 
       - uses: actions/upload-artifact@v5
         with:

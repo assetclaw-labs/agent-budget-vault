@@ -17,7 +17,7 @@ here is audited. Do not send real funds to anything built from this repo.
 | --- | --- |
 | [vault/contracts/pq](vault/contracts/pq/) | ML-DSA-44 verifier in plain Solidity, from Fireblocks Labs (MIT, unaudited), with context-string support added. Passes all 15 NIST and 129 browser-library test vectors on a local chain. An owner action with it costs about 1.33M gas. This is the one the deploy uses. |
 | [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same vectors, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
-| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences. Not deployed. |
+| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences. Not deployed yet; workflows for Arbitrum Sepolia and BNB Chain testnet are ready. |
 | [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 19 end-to-end tests pass on a local chain. Not deployed. |
 
 ## Design
@@ -57,6 +57,24 @@ The workflow deploys the Solidity verifier. Arbitrum's Security Council paused n
 activations on Arbitrum One and Nova on 2 October 2026, and Arbitrum Sepolia reports them paused
 too, so the Stylus verifier in [pq-verifier](pq-verifier/) waits until they reopen. The vault
 works with either, through the same interface.
+
+## Deploy to BNB Chain's test network
+
+A second workflow deploys the same verifier and vault factory to BNB Smart Chain testnet
+(chain 97) and runs the same on-chain checks. It is free, because test BNB (tBNB) has no value.
+
+1. **Make a test-only wallet.** A new account, used for nothing else. It can be the same one as
+   for Arbitrum Sepolia, since neither holds real money.
+2. **Add free tBNB.** Get about 0.05 tBNB from BNB Chain's testnet faucet, or from its official
+   Telegram faucet bot, which gives 0.3 tBNB a day. The run stops early with a clear message if
+   the wallet has less than 0.03.
+3. **Save its key as a secret.** In Settings, Secrets and variables, Actions, add a repository
+   secret named `BSC_TESTNET_DEPLOYER_KEY` with the test wallet's private key.
+4. **Run it.** Open Actions, then "Deploy to BNB Chain testnet", then Run workflow. The summary
+   page lists the addresses with links to testnet.bscscan.com.
+
+The "verifier_address" box works the same way as above, for reusing a verifier deployed on BNB
+Chain testnet by an earlier run.
 
 ## Security
 
