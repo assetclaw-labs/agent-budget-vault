@@ -16,7 +16,7 @@ here is audited. Do not send real funds to anything built from this repo.
 | Part | State |
 | --- | --- |
 | [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust). Built, passes the NIST and browser-library test vectors, 15 KB. Not deployed. |
-| Vault contracts (Solidity) | Not started |
+| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals. 39 tests pass. Not deployed. The timelock and post-quantum owner signature come in week 3. |
 | Agent helper (TypeScript) | Not started |
 
 ## Design

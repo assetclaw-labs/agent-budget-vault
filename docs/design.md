@@ -5,6 +5,8 @@ Draft, December 2026. These describe what the vault will enforce; most of it is 
 ## Vault rules
 
 - **Per-agent limits:** a cap per payment and per day, an expiry, and a list of allowed tokens.
+  The daily cap refills gradually over 24 hours, so a stolen agent key can take at most the
+  daily cap at once.
 - **Allow lists:** an agent may only call approved contracts and functions (for example a bridge
   router or a private-payout deposit contract) and only pay approved wallets. No arbitrary calls
   and no delegatecall.
@@ -47,5 +49,5 @@ transaction doesn't show the recipients, so the check is split in three:
    that every payout went to approved wallets.
 
 If AssetClaw's server were compromised, the most that could reach unapproved wallets is one day's
-cap, the same bound as a stolen agent key. Public payouts don't rely on the server: the vault checks
-each recipient against the list with a Merkle proof.
+cap, the same bound as a stolen agent key. Public payouts don't rely on the server: the vault only
+lets an agent pay wallets on the owner's on-chain list.
