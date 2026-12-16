@@ -1,7 +1,7 @@
 // Checks the RPC is the test network the workflow names and the test wallet has enough test
 // coin, before anything is deployed. Prints the wallet's address and balance, never the key.
 //
-//   NETWORK       arbitrum-sepolia (default) or bsc-testnet; see networks.ts
+//   NETWORK       arbitrum-sepolia (default), bsc-testnet or robinhood-testnet; see networks.ts
 //   DEPLOYER_KEY  from the network's repo secret
 //   RPC_URL       optional; the network's public RPC by default
 

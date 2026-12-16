@@ -2,7 +2,7 @@
 // limits and is refused past them. See src/agentrun.ts for the two steps. Run by
 // .github/workflows/agent-run.yml.
 //
-//   NETWORK          arbitrum-sepolia (default) or bsc-testnet; see networks.ts
+//   NETWORK          arbitrum-sepolia (default), bsc-testnet or robinhood-testnet; see networks.ts
 //   DEPLOYER_KEY     key of the test-only deploy wallet (from the repo secret; never printed).
 //                    It pays the run's gas and every run wallet is made from it.
 //   FACTORY_ADDRESS  optional; the vault factory to use. Defaults to deployments/<network>.json.

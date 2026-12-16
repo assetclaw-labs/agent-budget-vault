@@ -23,9 +23,10 @@ on:
         options:
           - arbitrum-sepolia
           - bsc-testnet
+          - robinhood-testnet
         default: arbitrum-sepolia
       factory_address:
-        description: "Vault factory address (0x...). Leave empty on Arbitrum Sepolia to use the one in deployments/."
+        description: "Vault factory address (0x...) from the deploy run. Leave empty on Arbitrum Sepolia to use the one in deployments/."
         required: false
         default: ""
       owner_label:
@@ -55,6 +56,7 @@ jobs:
           case "$NETWORK" in
             arbitrum-sepolia) RPC_URL=https://sepolia-rollup.arbitrum.io/rpc; WANT=0x66eee ;;
             bsc-testnet)      RPC_URL=https://data-seed-prebsc-1-s1.bnbchain.org:8545; WANT=0x61 ;;
+            robinhood-testnet) RPC_URL=https://rpc.testnet.chain.robinhood.com; WANT=0xb626 ;;
             *) echo "::error::Unknown network $NETWORK."; exit 1 ;;
           esac
           if [ -n "$FACTORY_ADDRESS" ] && ! printf '%s' "$FACTORY_ADDRESS" | grep -qiE '^0x[0-9a-f]{40}$'; then
@@ -98,6 +100,7 @@ jobs:
       - name: Run the agent
         working-directory: agent
         env:
+          # BNB testnet has its own secret; Arbitrum Sepolia and Robinhood Chain testnet share one.
           DEPLOYER_KEY: ${{ inputs.network == 'bsc-testnet' && secrets.BSC_TESTNET_DEPLOYER_KEY || secrets.SEPOLIA_DEPLOYER_KEY }}
           OUT_FILE: ${{ runner.temp }}/agent-run.json
         run: node scripts/agent-run.ts

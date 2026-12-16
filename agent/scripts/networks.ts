@@ -2,7 +2,7 @@
 // chain named here and stops otherwise, so a workflow can't deploy anywhere else by mistake.
 
 import type { Chain } from "viem";
-import { arbitrumSepolia, bscTestnet } from "viem/chains";
+import { arbitrumSepolia, bscTestnet, robinhoodTestnet } from "viem/chains";
 
 export interface TestNetwork {
   chain: Chain;
@@ -47,6 +47,20 @@ export const NETWORKS: Record<string, TestNetwork> = {
     // 7.4M, key blob 13.3M, owner action 1.3M.
     runGas: 32_000_000n,
     faucetHint: "BNB Chain's faucet gives free tBNB (see the README), then run again.",
+  },
+  "robinhood-testnet": {
+    chain: robinhoodTestnet,
+    name: "Robinhood Chain testnet",
+    rpcUrl: "https://rpc.testnet.chain.robinhood.com",
+    explorer: "https://explorer.testnet.chain.robinhood.com",
+    coin: "Robinhood Chain testnet ETH",
+    // Same test-only wallet as Arbitrum Sepolia; it needs its own free ETH on this chain.
+    secret: "SEPOLIA_DEPLOYER_KEY",
+    minToStart: "0.01",
+    minToDeploy: "0.005",
+    // Same contracts as the BNB testnet run, so the same measured gas.
+    runGas: 32_000_000n,
+    faucetHint: "Robinhood Chain's faucet gives free test ETH (see the README), then run again.",
   },
 };
 

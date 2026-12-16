@@ -18,7 +18,7 @@ Nothing here is audited. Do not send real funds to anything built from this repo
 | --- | --- |
 | [vault/contracts/pq](vault/contracts/pq/) | ML-DSA-44 verifier in plain Solidity, from Fireblocks Labs (MIT, unaudited), with context-string support added. Passes all 15 NIST and 129 browser-library test vectors on a local chain. An owner action with it cost 1,451,996 gas on Arbitrum Sepolia. This is the one the deploy uses. |
 | [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same vectors, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
-| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences. Deployed on Arbitrum Sepolia; a workflow for BNB Chain testnet is ready. |
+| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences. Deployed on Arbitrum Sepolia; workflows for Robinhood Chain testnet and BNB Chain testnet are ready. |
 | [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 24 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
 
 ## Design
@@ -77,6 +77,23 @@ A second workflow deploys the same verifier and vault factory to BNB Smart Chain
 
 The "verifier_address" box works the same way as above, for reusing a verifier deployed on BNB
 Chain testnet by an earlier run.
+
+## Deploy to Robinhood Chain's test network
+
+Robinhood Chain is an Arbitrum chain, and the Buildathon keeps at least one top prize for a
+project on it. A third workflow deploys the same verifier and vault factory to its test network
+(chain 46630) and runs the same on-chain checks. It is free, because its test ETH has no value.
+
+1. **Use the same test wallet.** It reads the `SEPOLIA_DEPLOYER_KEY` secret, so there is no new
+   secret to add.
+2. **Add free test ETH on Robinhood Chain** to that wallet's address from Robinhood Chain's
+   testnet faucet. The run works out the least it needs from today's gas price (about 32M gas
+   plus 30%) and stops early with the exact amount if the wallet is short.
+3. **Run it.** Open Actions, then "Deploy to Robinhood Chain testnet", then Run workflow. The
+   summary page lists the addresses with links to Robinhood Chain's test explorer.
+
+The "Agent run" workflow works there too: pick network `robinhood-testnet` and paste the factory
+address from this deploy.
 
 ## Agent run on a test network
 

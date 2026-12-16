@@ -2,7 +2,7 @@
 // test network, then checks both on-chain. Run by .github/workflows/deploy-sepolia.yml and
 // deploy-bsc-testnet.yml.
 //
-//   NETWORK           arbitrum-sepolia (default) or bsc-testnet; see networks.ts
+//   NETWORK           arbitrum-sepolia (default), bsc-testnet or robinhood-testnet; see networks.ts
 //   DEPLOYER_KEY      key of a test-only wallet (from the repo secret; never printed)
 //   VERIFIER_ADDRESS  optional; an MlDsaEvmVerifier already deployed by an earlier run, to reuse
 //   RPC_URL           optional; defaults to the network's public RPC
