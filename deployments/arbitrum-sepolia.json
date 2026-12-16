@@ -1,0 +1,13 @@
+{
+  "network": "Arbitrum Sepolia",
+  "chainId": 421614,
+  "verifier": "0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE",
+  "keccakHelper": "0x3A506A53BC4Af9A2efB8eE54C24C544769a0D609",
+  "mlDsa44Verifier": "0x995Fc75f23acB843C72624164575e69444bF4ca8",
+  "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
+  "demoVault": "0xaD1849694C385c4193eBe310f3fCA14038Af0B8A",
+  "ownerActionTx": "0x5c4a15e9132e0abd62fa9ee1fa8140bb454afcd2b1f1b106269b02f037ba6181",
+  "ownerActionGas": "1451996",
+  "deployedAt": "2026-12-16T19:08:37.442Z",
+  "deployedBy": "Deploy to Arbitrum Sepolia workflow, run 4, commit 9a95e2e"
+}

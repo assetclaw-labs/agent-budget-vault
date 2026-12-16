@@ -10,15 +10,16 @@ verifier. AssetClaw never holds keys.
 
 ## Status
 
-Work in progress for the Arbitrum Open House São Paulo Buildathon. Nothing is deployed and nothing
-here is audited. Do not send real funds to anything built from this repo.
+Work in progress for the Arbitrum Open House São Paulo Buildathon. Deployed on Arbitrum Sepolia
+(test network) only; addresses are in [deployments/arbitrum-sepolia.json](deployments/arbitrum-sepolia.json).
+Nothing here is audited. Do not send real funds to anything built from this repo.
 
 | Part | State |
 | --- | --- |
-| [vault/contracts/pq](vault/contracts/pq/) | ML-DSA-44 verifier in plain Solidity, from Fireblocks Labs (MIT, unaudited), with context-string support added. Passes all 15 NIST and 129 browser-library test vectors on a local chain. An owner action with it costs about 1.33M gas. This is the one the deploy uses. |
+| [vault/contracts/pq](vault/contracts/pq/) | ML-DSA-44 verifier in plain Solidity, from Fireblocks Labs (MIT, unaudited), with context-string support added. Passes all 15 NIST and 129 browser-library test vectors on a local chain. An owner action with it cost 1,451,996 gas on Arbitrum Sepolia. This is the one the deploy uses. |
 | [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same vectors, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
-| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences. Not deployed yet; workflows for Arbitrum Sepolia and BNB Chain testnet are ready. |
-| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 19 end-to-end tests pass on a local chain. Not deployed. |
+| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences. Deployed on Arbitrum Sepolia; a workflow for BNB Chain testnet is ready. |
+| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 24 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
 
 ## Design
 
@@ -75,6 +76,27 @@ A second workflow deploys the same verifier and vault factory to BNB Smart Chain
 
 The "verifier_address" box works the same way as above, for reusing a verifier deployed on BNB
 Chain testnet by an earlier run.
+
+## Agent run on a test network
+
+The "Agent run" workflow puts a test AI agent to work against a real vault on a test network. The
+agent is a script that uses the same tools the MCP server gives an AI agent. It spends a test token
+(tUSD) that has no value, and only free test coins for gas, from the same wallet secret as the
+deploy.
+
+It takes two runs, 48 hours apart, because the vault makes every new agent wait 48 hours:
+
+1. **Run 1.** Open Actions, then "Agent run", then Run workflow, with network `arbitrum-sepolia`.
+   It makes the test token and a vault holding 1000 tUSD, and the owner signs five changes with the
+   post-quantum key: add the agent, cap it at 50 tUSD a payment and 100 tUSD a day, and approve
+   three wallets. The summary says when run 2 can start.
+2. **Run 2**, any time from 48 hours to 16 days later. It applies the five changes, the agent pays
+   two approved wallets 40 tUSD each, and then it tries four payments the vault must refuse: over
+   the daily cap, to a wallet the owner never approved, over the per-payment cap, and from a wallet
+   that isn't the agent. The summary lists each payment and each refusal with links.
+
+Later runs spend again as the daily budget refills. Leave "owner_label" as `v1`; a new label starts
+over with a new vault. On BNB Chain testnet, paste the factory address from its deploy run.
 
 ## Security
 

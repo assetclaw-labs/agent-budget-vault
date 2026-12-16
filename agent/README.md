@@ -64,6 +64,11 @@ runs. Those use a stand-in verifier.
 adapter the vault uses, the code-hash pin, degenerate keys, and a real vault with a real ML-DSA-44
 owner action (about 1.33M gas). The Stylus verifier is tested in [pq-verifier](../pq-verifier/).
 
+5 more test the agent run (`src/agentrun.ts`, run by `scripts/agent-run.ts` and the "Agent run"
+workflow): set-up queues five owner changes, nothing runs before the 48 hours are up, then the agent
+makes two payments and the vault refuses four others with `OverDailyCap`, `RecipientNotAllowed`,
+`OverPaymentCap` and `NotAnAgent`, and a day later the budget has refilled.
+
 `src/pqblob.ts` registers an owner's key for the Solidity verifier: it makes the key from a
 32-byte seed, refuses degenerate keys, builds the key "blob" (a port of Fireblocks' `prepare.py`),
 deploys it once, and returns the 64-byte `vaultKey` to pass as `publicKey` in `ownerAction()`.

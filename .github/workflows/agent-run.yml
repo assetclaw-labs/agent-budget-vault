@@ -1,0 +1,110 @@
+# Runs a test AI agent against a budget vault on a TEST network, using the same tools the MCP
+# server gives an AI agent. Runs only when someone taps "Run workflow" on GitHub.
+#
+# It takes two runs, 48 hours apart, because the vault makes every new agent and every looser
+# limit wait 48 hours:
+#   Run 1: makes a test token (tUSD, no value), a vault holding 1000 tUSD, and has the owner sign
+#          five changes with the post-quantum key: add the agent, cap it at 50 tUSD a payment and
+#          100 tUSD a day, and approve three wallets. The vault holds them for 48 hours.
+#   Run 2 (48 hours to 16 days later): applies the five changes, has the agent pay two approved
+#          wallets, then shows four payments the vault refuses. Later runs spend again as the
+#          daily budget refills.
+#
+# Uses the same test wallet secret as the deploy workflow. Spends only free test coins.
+
+name: Agent run
+
+on:
+  workflow_dispatch:
+    inputs:
+      network:
+        description: "Test network"
+        type: choice
+        options:
+          - arbitrum-sepolia
+          - bsc-testnet
+        default: arbitrum-sepolia
+      factory_address:
+        description: "Vault factory address (0x...). Leave empty on Arbitrum Sepolia to use the one in deployments/."
+        required: false
+        default: ""
+      owner_label:
+        description: "Leave as v1. Change it (v2, v3...) only to start over with a new vault."
+        required: false
+        default: "v1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-run-${{ inputs.network }}
+  cancel-in-progress: false
+
+env:
+  NETWORK: ${{ inputs.network }}
+  FACTORY_ADDRESS: ${{ inputs.factory_address }}
+  OWNER_LABEL: ${{ inputs.owner_label }}
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check the inputs and the network
+        run: |
+          case "$NETWORK" in
+            arbitrum-sepolia) RPC_URL=https://sepolia-rollup.arbitrum.io/rpc; WANT=0x66eee ;;
+            bsc-testnet)      RPC_URL=https://data-seed-prebsc-1-s1.bnbchain.org:8545; WANT=0x61 ;;
+            *) echo "::error::Unknown network $NETWORK."; exit 1 ;;
+          esac
+          if [ -n "$FACTORY_ADDRESS" ] && ! printf '%s' "$FACTORY_ADDRESS" | grep -qiE '^0x[0-9a-f]{40}$'; then
+            echo "::error::factory_address must be 0x followed by 40 hex characters."
+            exit 1
+          fi
+          if ! printf '%s' "$OWNER_LABEL" | grep -qE '^[A-Za-z0-9_-]{1,32}$'; then
+            echo "::error::owner_label may use letters, digits, - and _ only."
+            exit 1
+          fi
+          got=$(curl -sS --fail -X POST -H 'content-type: application/json' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' "$RPC_URL" | jq -r .result)
+          if [ "$got" != "$WANT" ]; then
+            echo "::error::The RPC reports chain $got, not $NETWORK ($WANT). Stopping."
+            exit 1
+          fi
+          echo "RPC_URL=$RPC_URL" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            vault/package-lock.json
+            agent/package-lock.json
+
+      - name: Install and build
+        run: |
+          (cd vault && npm ci && npx hardhat build)
+          (cd agent && npm ci)
+
+      - name: Run the tests first
+        run: |
+          (cd vault && npm test)
+          (cd agent && npm run typecheck && npm test)
+
+      - name: Run the agent
+        working-directory: agent
+        env:
+          DEPLOYER_KEY: ${{ inputs.network == 'bsc-testnet' && secrets.BSC_TESTNET_DEPLOYER_KEY || secrets.SEPOLIA_DEPLOYER_KEY }}
+          OUT_FILE: ${{ runner.temp }}/agent-run.json
+        run: node scripts/agent-run.ts
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: agent-run-${{ inputs.network }}
+          path: ${{ runner.temp }}/agent-run.json
+          if-no-files-found: ignore
