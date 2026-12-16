@@ -1,1 +1,30 @@
 # agent-budget-vault
+
+On-chain spending budgets for AI agents, by AssetClaw, built for Arbitrum.
+
+An owner deposits stablecoins into a vault and gives each AI agent a budget: a cap per payment
+and per day, an expiry, the tokens and contracts it may use, and the wallets it may pay. The agent
+signs with its own key but can only spend inside those limits. Owner actions need both a normal
+wallet signature and a post-quantum (ML-DSA-44) signature checked on-chain by a Stylus contract.
+AssetClaw never holds keys.
+
+## Status
+
+Work in progress for the Arbitrum Open House São Paulo Buildathon. Nothing is deployed and nothing
+here is audited. Do not send real funds to anything built from this repo.
+
+| Part | State |
+| --- | --- |
+| [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust). Built, passes the NIST and browser-library test vectors, 15 KB. Not deployed. |
+| Vault contracts (Solidity) | Not started |
+| Agent helper (TypeScript) | Not started |
+
+## Design
+
+See [docs/design.md](docs/design.md) for the vault's rules, the post-quantum owner key and how
+private payouts check recipients.
+
+## Security
+
+Report problems privately through https://github.com/assetclaw-labs/security rather than in a
+public issue.

@@ -1,0 +1,7 @@
+{
+  "name": "assetclaw-pq-verifier-vectors",
+  "private": true,
+  "type": "module",
+  "scripts": { "vectors": "node scripts/make-vectors.mjs tests/noble-vectors.json" },
+  "devDependencies": { "@noble/post-quantum": "0.8.0" }
+}
