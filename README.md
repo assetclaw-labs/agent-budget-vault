@@ -67,8 +67,9 @@ A second workflow deploys the same verifier and vault factory to BNB Smart Chain
 1. **Make a test-only wallet.** A new account, used for nothing else. It can be the same one as
    for Arbitrum Sepolia, since neither holds real money.
 2. **Add free tBNB.** Get about 0.05 tBNB from BNB Chain's testnet faucet, or from its official
-   Telegram faucet bot, which gives 0.3 tBNB a day. The run stops early with a clear message if
-   the wallet has less than 0.03.
+   Telegram faucet bot, which gives 0.3 tBNB a day. A full run uses about 31 million gas, so
+   the amount needed depends on the gas price that day. The run reads it first and, if the
+   wallet has too little, stops before sending anything and says exactly how much it needs.
 3. **Save its key as a secret.** In Settings, Secrets and variables, Actions, add a repository
    secret named `BSC_TESTNET_DEPLOYER_KEY` with the test wallet's private key.
 4. **Run it.** Open Actions, then "Deploy to BNB Chain testnet", then Run workflow. The summary

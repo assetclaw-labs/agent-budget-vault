@@ -15,6 +15,10 @@ export interface TestNetwork {
   /** Least the wallet must hold before anything runs, and before the deploy itself. */
   minToStart: string;
   minToDeploy: string;
+  /** Gas a full run uses (measured on a local chain), for networks where the gas price is the
+   *  whole cost. When set, the least balance is this gas at today's gas price plus 30%, and the
+   *  fixed amounts above are not used. */
+  runGas?: bigint;
   faucetHint: string;
 }
 
@@ -39,6 +43,9 @@ export const NETWORKS: Record<string, TestNetwork> = {
     secret: "BSC_TESTNET_DEPLOYER_KEY",
     minToStart: "0.03",
     minToDeploy: "0.02",
+    // A full run used 31.2M gas on a local chain: verifier stack 10.3M, factory and demo vault
+    // 7.4M, key blob 13.3M, owner action 1.3M.
+    runGas: 32_000_000n,
     faucetHint: "BNB Chain's faucet gives free tBNB (see the README), then run again.",
   },
 };
@@ -51,4 +58,18 @@ export function networkFromEnv(): TestNetwork {
     process.exit(1);
   }
   return n;
+}
+
+/** The least the wallet must hold: runGas at the RPC's gas price plus 30% where runGas is set,
+ *  otherwise the network's fixed amount. */
+export async function leastBalance(
+  net: TestNetwork,
+  fixed: string,
+  gasPrice: () => Promise<bigint>,
+  parseEther: (v: string) => bigint,
+): Promise<{ wei: bigint; why: string }> {
+  if (!net.runGas) return { wei: parseEther(fixed), why: "" };
+  const price = await gasPrice();
+  const wei = (net.runGas * price * 13n) / 10n;
+  return { wei, why: ` (about ${net.runGas / 1_000_000n}M gas at today's gas price of ${Number(price) / 1e9} gwei, plus 30%)` };
 }

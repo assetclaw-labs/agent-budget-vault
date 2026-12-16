@@ -27,7 +27,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { type Vector, checkVerifier, deployFactoryAndCheck, readArtifact } from "../src/deploy.ts";
 import { mlDsaSigner } from "../src/owner.ts";
-import { networkFromEnv } from "./networks.ts";
+import { leastBalance, networkFromEnv } from "./networks.ts";
 import { PK_SIZE, deployEvmVerifier, deployRawCode, evmVaultKey, prepareBlob, registerPqKeyFromSeed } from "../src/pqblob.ts";
 
 const net = networkFromEnv();
@@ -54,7 +54,8 @@ const account = privateKeyToAccount((key.startsWith("0x") ? key : `0x${key}`) as
 const deployer = createWalletClient({ chain: net.chain, transport, account });
 const balance = await client.getBalance({ address: account.address });
 console.log(`Deployer ${account.address} has ${formatEther(balance)} ${net.coin}.`);
-if (balance < parseEther(net.minToDeploy)) fail(`The deployer needs at least ${net.minToDeploy} ${net.coin} for this step.`);
+const least = await leastBalance(net, net.minToDeploy, () => client.getGasPrice(), parseEther);
+if (balance < least.wei) fail(`The deployer needs at least ${formatEther(least.wei)} ${net.coin}${least.why} for this step.`);
 
 const vaultDir = path.join(root, "vault");
 
