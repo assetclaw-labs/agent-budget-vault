@@ -24,7 +24,7 @@ a server or a caller does:
 | Promise | How |
 | --- | --- |
 | An agent spends only inside its limits | Cap per payment, a daily cap that refills over 24 hours, an expiry and a token list, checked on-chain in `pay` and `execute`. |
-| Money only goes to approved places | `pay` only reaches wallets on the owner's list; `execute` only calls approved contract and function pairs, with an exact approval that is reset to zero after the call. No delegatecall, no sending ETH. |
+| Money only goes to approved places | `pay` only reaches wallets on the owner's list; `execute` only calls approved contract and function pairs, with an exact approval that is reset to zero after the call. No delegatecall, no sending ETH. For a private payout the vault checks the agent, caps and the approved deposit contract; the final recipients are checked against the owner's list by AssetClaw's server (see the threat model). |
 | Loosening a rule takes 48 hours | Raising a cap, adding a wallet or contract, extending an agent, and changing the guardian, withdrawal wallet, recipient root or either owner key are queued for 48 hours, then must run within 14 days. The owner or guardian can cancel during the wait. |
 | Tightening is instant | Pause, revoking an agent, lowering a cap, removing a wallet or contract and withdrawing to the preset wallet take effect at once. |
 | The owner can stop spending fast | The owner's wallet, or a guardian that can only pause and cancel, can pause with one transaction and no post-quantum signature. |
@@ -42,7 +42,7 @@ There is no upgrade proxy and no admin key on user vaults. AssetClaw never holds
 | **AssetClaw's server** | For private payouts, the server checks recipients off-chain, so at most one day's cap of an agent could reach unapproved wallets. Each private payout records `keccak256(orderId, recipientsRoot)` on-chain so the owner can check it afterwards. Public payouts don't depend on the server. |
 | **The owner's wallet key alone** | Pause, revoke agents and start a 14-day recovery of the post-quantum key, which the post-quantum key or guardian can cancel. It can't withdraw or loosen a rule. |
 | **The owner's post-quantum key alone** | Start a 14-day wallet recovery, which the wallet or guardian can cancel. It can't move money or change a rule. |
-| **The guardian** | Pause, and cancel queued changes or recoveries. It can't move money, unpause or cancel its own replacement. |
+| **The guardian** | Pause, and cancel queued changes or recoveries. A rogue guardian could keep re-pausing and cancelling for the 48 hours it takes the owner to replace it. It can't move money, unpause or cancel its own replacement. |
 | **A bug in the post-quantum verifier** | Not enough on its own: every owner action also needs the wallet signature. Wycheproof and NIST test cases guard against such bugs (see below). |
 | **A future quantum computer** | It could forge the wallet signature, but not the ML-DSA-44 one, so it still couldn't move money or change rules. |
 
@@ -51,6 +51,10 @@ Known limits:
 - Someone holding one owner key can keep starting recoveries that the owner has to cancel. They
   still can't move money. Owners should watch for `RecoveryStarted` events.
 - A cancelled queued change is gone; the owner has to sign it again.
+- The vault stores only a hash of the owner's post-quantum key, so it can't refuse a degenerate
+  key (one anyone can sign for, such as all zeros) on-chain. The owner tools in
+  `agent/src/pqblob.ts` refuse them when they make and register the key. An owner who registers a
+  key some other way loses the post-quantum second factor and is left with the wallet alone.
 - `available()` can read a stale value while an `execute` call is in progress. Nothing on-chain
   relies on it.
 
@@ -72,7 +76,7 @@ Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml):
 | --- | --- |
 | Vault tests (Hardhat, Solidity) | Unit tests of every rule, plus invariant tests that run random sequences of agent, owner, guardian and attacker calls and check six rules after each step: no attack works, spending never beats the refilling cap, caps never go up without the wait, owner settings never change without both keys, money only reaches approved places, and no approval is left behind. |
 | Medusa fuzzing | Trail of Bits' Medusa fuzzer runs the same six rules for five minutes on each commit, with its own call sequences. It catches planted bugs such as a skipped recipient check or a doubled daily cap. |
-| ML-DSA-44 test cases | Both verifiers (Solidity and Stylus Rust) must give the right answer on 15 NIST cases, 129 cases from a browser library, and all 180 cases of Google's Wycheproof ML-DSA-44 verification set, including bad lengths, wrong contexts and changed bytes. Wycheproof's zero-key cases verify by design, so a test checks that the vault refuses to register those keys. |
+| ML-DSA-44 test cases | Both verifiers (Solidity and Stylus Rust) must give the right answer on 15 NIST cases, 129 cases from a browser library, and all 180 cases of Google's Wycheproof ML-DSA-44 verification set, including bad lengths, wrong contexts and changed bytes. Wycheproof's zero-key cases verify by design, so a test checks that the owner tools refuse to register those keys (an off-chain check, see Known limits). |
 | Agent tests | End-to-end tests of the TypeScript tools and MCP server on a local chain. |
 | Slither | Static analysis. CI fails on any new High or Medium finding that isn't in the reviewed list, [docs/slither-reviewed.json](docs/slither-reviewed.json). Each reviewed finding is explained in [docs/security-scan.md](docs/security-scan.md). |
 

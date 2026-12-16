@@ -137,7 +137,8 @@ describe("EVM ML-DSA-44 verifier", () => {
     assert.equal(vectors.length, 180);
     assert.deepEqual(await runVectors(vectors), []);
     // Wycheproof's "zero public key" cases verify, because anyone can sign for such a key.
-    // The vault never accepts one: registering the owner's key refuses it first.
+    // The owner tools refuse to register one (src/pqblob.ts). The vault itself only stores the
+    // key's hash, so it can't check this on-chain (see Known limits in SECURITY.md).
     const zeroKeys = new Set(vectors.filter((v) => v.flags.includes("ZeroPublicKey")).map((v) => v.pk));
     assert.ok(zeroKeys.size > 0);
     for (const pk of zeroKeys) {

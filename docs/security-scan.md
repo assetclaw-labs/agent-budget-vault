@@ -41,7 +41,8 @@ summary but don't fail it. The same run also does:
 - **Wycheproof.** Both ML-DSA-44 verifiers, the Solidity one and the Stylus one, give the expected
   answer on all 180 of Google's Wycheproof verification cases (77 valid, 103 invalid). Wycheproof's
   "zero public key" cases verify by design, because anyone can sign for such a key; a test checks
-  that the vault's key registration refuses every one of them.
+  that the owner tools refuse to register every one of them. The vault stores only the key's hash,
+  so this check is off-chain (see Known limits in [SECURITY.md](../SECURITY.md)).
 
 To run Slither yourself:
 
