@@ -95,3 +95,12 @@ contract MockPqVerifier {
         return keccak256(publicKey);
     }
 }
+
+/// Pulls the full approval, then sends the same amount straight back, so the vault's balance
+/// doesn't change. Used to check that the agent's budget still counts what was pulled.
+contract RefundingRouter {
+    function bridge(address token, uint256 amount, address) external {
+        IERC20(token).transferFrom(msg.sender, address(this), amount);
+        IERC20(token).transfer(msg.sender, amount);
+    }
+}

@@ -112,9 +112,9 @@ contract AgentBudgetVault is ReentrancyGuard {
     );
     event ActionQueued(bytes32 indexed id, uint256 indexed nonce, uint64 eta, bytes action);
     event ActionExecuted(bytes32 indexed id);
-    event ActionCancelled(bytes32 indexed id, address by);
+    event ActionCancelled(bytes32 indexed id, address indexed by);
     event RecoveryStarted(RecoveryKind kind, bytes32 value, uint64 eta);
-    event RecoveryCancelled(address by);
+    event RecoveryCancelled(address indexed by);
     event RecoveryFinished(RecoveryKind kind, bytes32 value);
 
     error NotOwner();
@@ -533,7 +533,8 @@ contract AgentBudgetVault is ReentrancyGuard {
     }
 
     /// @dev Approves exactly `amount`, makes the call, resets the approval to zero and
-    /// returns how much of the token actually left the vault.
+    /// returns the larger of what the target pulled through the approval and what the vault
+    /// lost overall, so tokens sent back during the call can't be used to win back budget.
     function _callWithExactApproval(IERC20 token, uint256 amount, address target, bytes calldata data)
         internal
         returns (uint256 spent)
@@ -546,10 +547,13 @@ contract AgentBudgetVault is ReentrancyGuard {
                 revert(add(ret, 32), mload(ret))
             }
         }
+        uint256 left = token.allowance(address(this), target);
+        uint256 pulled = left >= amount ? 0 : amount - left;
         token.forceApprove(target, 0);
         uint256 balanceAfter = token.balanceOf(address(this));
-        spent = balanceBefore > balanceAfter ? balanceBefore - balanceAfter : 0;
-        if (spent > amount) revert SpentTooMuch(spent, amount);
+        uint256 lost = balanceBefore > balanceAfter ? balanceBefore - balanceAfter : 0;
+        if (lost > amount) revert SpentTooMuch(lost, amount);
+        spent = pulled > lost ? pulled : lost;
     }
 
     function _refundBudget(address agent, address token, uint256 amount) internal {

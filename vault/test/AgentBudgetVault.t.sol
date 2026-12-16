@@ -14,6 +14,7 @@ import {
     GreedyRouter,
     ReentrantRouter,
     LazyRouter,
+    RefundingRouter,
     MockPqVerifier
 } from "./mocks/Mocks.sol";
 
@@ -332,6 +333,19 @@ contract AgentSpendingTest is VaultFixture {
         assertEq(spent, 0, "nothing pulled");
         assertEq(usdc.allowance(address(vault), address(lazy)), 0, "approval reset");
         assertEq(vault.available(agent, address(usdc)), PER_DAY, "budget fully refunded");
+    }
+
+    function test_tokensSentBackDoNotRefundTheBudget() public {
+        RefundingRouter refunder = new RefundingRouter();
+        _actAndWait(
+            abi.encodeCall(AgentBudgetVault.setCallAllowed, (address(refunder), RefundingRouter.bridge.selector, true))
+        );
+        uint256 before = vault.available(agent, address(usdc));
+        bytes memory data = abi.encodeCall(RefundingRouter.bridge, (address(usdc), 90e6, alice));
+        vm.prank(agent);
+        uint256 spent = vault.execute(address(usdc), 90e6, address(refunder), data, bytes32(0));
+        assertEq(spent, 90e6, "counts what was pulled");
+        assertEq(vault.available(agent, address(usdc)), before - 90e6, "budget used");
     }
 
     function test_failedCallRevertsEverything() public {

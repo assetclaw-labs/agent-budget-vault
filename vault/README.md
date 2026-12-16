@@ -3,7 +3,7 @@
 `AgentBudgetVault` holds an owner's stablecoins and lets AI agents spend them only inside the
 limits the owner set. `AgentBudgetVaultFactory` makes one vault per owner at a predictable address.
 
-Status: week 3 build. Tested locally only. Nothing is deployed. Unaudited.
+Status: week 4 build. Tested locally only. Nothing is deployed. Unaudited.
 
 ## What the vault enforces
 
@@ -14,8 +14,8 @@ Status: week 3 build. Tested locally only. Nothing is deployed. Unaudited.
 - **Direct payments (`pay`):** only to wallets on the owner's list.
 - **Contract calls (`execute`):** only to contract and function pairs on the owner's list, never to
   the token itself or the vault. The vault approves exactly the amount named, makes the call,
-  resets the approval to zero and checks how much actually left. Whatever was not pulled goes back
-  into the agent's budget. Each call carries a `ref`, for example
+  resets the approval to zero and counts the larger of what the target pulled and what the vault
+  lost. Whatever was not pulled goes back into the agent's budget. Each call carries a `ref`, for example
   `keccak256(orderId, recipientsRoot)` for a private payout, so the owner can audit it later.
 - **Pause:** the owner's wallet or an optional guardian stops all agent spending. Resuming needs
   both owner keys. The guardian can do nothing else, apart from cancelling queued changes and
@@ -55,17 +55,28 @@ watch for `RecoveryStarted` events.
 
 ## Tests
 
-64 tests, run against a stand-in verifier because Stylus contracts don't run in Hardhat (the real
-ML-DSA verifier has its own tests in [pq-verifier](../pq-verifier/)). They cover agent spending
-(a router that tries to pull more than approved, one that tries to call back in, one that pulls
-nothing, a token allowlisted as a target by mistake), the owner signature (a bad signature, the
-wrong key, a replay, a signature for another action, vault or chain, a wallet or key alone), the
-48-hour wait and its cancel and expiry rules, both recoveries and who can cancel them, plus 4 fuzz
-tests (256 runs each).
+71 tests. 6 of them are stateful attack tests: the test runner plays 256 random sequences of calls
+as the agent, the owner and an attacker, and after every step checks that no attack
+went through, spending never beat the refilling cap, no cap went up without the 48-hour wait, the
+owner's settings never changed, money only reached approved places and no approval was left
+behind.
+
+The other 65 cover agent spending (a router that tries to pull more than approved, one that
+tries to call back in, one that pulls nothing, one that pulls and sends the tokens back, a token
+allowlisted as a target by mistake), the owner signature (a bad signature, the wrong key, a replay,
+a signature for another action, vault or chain, a wallet or key alone), the 48-hour wait and its
+cancel and expiry rules, and both recoveries and who can cancel them. 4 of them are fuzz tests
+(256 runs each).
+
+All tests use a stand-in verifier, because Stylus contracts don't run in Hardhat. The real ML-DSA
+verifier has its own tests in [pq-verifier](../pq-verifier/).
 
 Breaking any of these makes at least one test fail: the daily cap check, the approval reset, the
 recipient check, the pause check, the chain id or vault address in the signed message, the nonce,
-the key check, the 48-hour wait, the 14-day expiry, the guardian limit and the recovery wait.
+the key check, the 48-hour wait, the 14-day expiry, the guardian limit, the recovery wait and
+counting what a target pulled.
+
+The Slither scan results are in [docs/security-scan.md](../docs/security-scan.md).
 
 ```
 npm ci
