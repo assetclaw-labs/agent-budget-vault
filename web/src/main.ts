@@ -54,6 +54,12 @@ const app = document.getElementById("app") as HTMLElement;
 const local = localNetwork(location);
 const nets: Network[] = local ? [local, ...NETWORKS] : NETWORKS;
 
+/** A link can pick the network with ?net=<id>, for example ?net=bsc from the BNB Chain demo page. */
+function startNetwork(): Network {
+  const id = new URLSearchParams(location.search).get("net");
+  return nets.find((n) => n.id === id) ?? nets[0];
+}
+
 interface Notice {
   kind: "ok" | "err" | "info";
   text: string;
@@ -76,7 +82,7 @@ const st: {
   launches: Record<string, { cap: bigint; tokens: Address[] }>;
   busy?: string;
   notices: Notice[];
-} = { net: nets[0], blobOk: false, versions: {}, launches: {}, notices: [] };
+} = { net: startNetwork(), blobOk: false, versions: {}, launches: {}, notices: [] };
 
 // ------------------------------------------------------------------ helpers
 
