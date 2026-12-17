@@ -896,7 +896,7 @@ function setupCard() {
   const fl = st.launches[st.net.factory];
   const capNote =
     fl && fl.cap > 0n
-      ? `<p class="muted">Vaults here have a launch cap: agents can spend only while the vault holds at most ${esc(dollars(fl.cap))}, in ${esc(fl.tokens.map(short).join(", "))}. You can always withdraw.</p>`
+      ? `<p class="muted">Vaults here have a launch cap: agents can spend only while the vault holds at most ${esc(dollars(fl.cap))}, in ${esc(fl.tokens.map((t) => (t === st.net.testToken ? "tUSD (test token)" : short(t))).join(", "))}. You can always withdraw.</p>`
       : "";
   return `<section class="card"><h2>Create your vault</h2>
     <p class="muted">The vault holds the money your agents may spend. You own it with this wallet and your post-quantum key.</p>
