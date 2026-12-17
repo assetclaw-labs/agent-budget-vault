@@ -16,7 +16,14 @@ export interface Network {
   /** No vault of this factory was made before this block. */
   fromBlock: bigint;
   faucetHint: string;
+  /** TestUsd (tUSD), the agent run's test token: anyone can mint it and it has no value. */
+  testToken?: Address;
 }
+
+/** Deployed by the agent runs at the same address on both test networks. */
+export const TEST_USD = getAddress("0x35eb26167f6Ef551c6C15da9A918085194A0c02F");
+/** 100 tUSD (6 decimals): what the page's test button mints. */
+export const TEST_USD_GIFT = 100_000_000n;
 
 export const NETWORKS: Network[] = [
   {
@@ -28,6 +35,7 @@ export const NETWORKS: Network[] = [
     factory: getAddress(arbSepolia.factory),
     fromBlock: BigInt(arbSepolia.fromBlock),
     faucetHint: "Free test ETH comes from an Arbitrum Sepolia faucet.",
+    testToken: TEST_USD,
   },
   {
     id: "robinhood-testnet",
@@ -38,15 +46,18 @@ export const NETWORKS: Network[] = [
     factory: getAddress(robinhood.factory),
     fromBlock: BigInt(robinhood.fromBlock),
     faucetHint: "Free test ETH comes from Robinhood Chain's testnet faucet.",
+    testToken: TEST_USD,
   },
 ];
 
 /** For tests on this computer only: a local chain, offered only when the page is opened from
- *  localhost with ?local=<factory address>. */
+ *  localhost with ?local=<factory address>, and &token=<test token> for the test token button. */
 export function localNetwork(loc: Location): Network | undefined {
   if (!["localhost", "127.0.0.1"].includes(loc.hostname)) return undefined;
-  const factory = new URLSearchParams(loc.search).get("local");
+  const q = new URLSearchParams(loc.search);
+  const factory = q.get("local");
   if (!factory || !/^0x[0-9a-fA-F]{40}$/.test(factory)) return undefined;
+  const token = q.get("token");
   const chain = defineChain({
     id: 31337,
     name: "Local test chain",
@@ -62,6 +73,7 @@ export function localNetwork(loc: Location): Network | undefined {
     factory: getAddress(factory),
     fromBlock: 0n,
     faucetHint: "",
+    testToken: token && /^0x[0-9a-fA-F]{40}$/.test(token) ? getAddress(token) : undefined,
   };
 }
 

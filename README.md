@@ -21,7 +21,7 @@ Nothing here is audited. Do not send real funds to anything built from this repo
 | [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same test cases, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
 | [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences, and the Medusa fuzzer checks the same six safety rules. Deployed on Arbitrum Sepolia, Robinhood Chain testnet and BNB Chain testnet. |
 | [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 26 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
-| [web](web/) | The Agent budget page for owners: makes the post-quantum key in the browser with an encrypted backup, creates the vault, gives agents budgets, shows spending, pauses with one tap, and recovers a lost key or wallet. 16 tests and a 15-step browser run against a local chain pass in CI. Published on GitHub Pages. |
+| [web](web/) | The Agent budget page for owners: makes the post-quantum key in the browser with an encrypted backup, creates the vault, gives agents budgets, shows spending, pauses with one tap, and recovers a lost key or wallet. 16 tests and a 16-step browser run against a local chain pass in CI. Published on GitHub Pages. |
 
 ## Design
 

@@ -8,8 +8,10 @@ import {
   BaseError,
   ContractFunctionRevertedError,
   erc20Abi,
+  formatUnits,
   getAddress,
   isAddress,
+  parseAbi,
   parseUnits,
 } from "viem";
 import { factoryAbi, vaultAbi } from "../../agent/src/abi.ts";
@@ -27,7 +29,7 @@ import {
   signWalletRecovery,
   vaultKeyOn,
 } from "./lib/key.ts";
-import { NETWORKS, type Network, addressLink, localNetwork, txLink } from "./lib/networks.ts";
+import { NETWORKS, type Network, TEST_USD_GIFT, addressLink, localNetwork, txLink } from "./lib/networks.ts";
 import {
   type VaultView,
   amount,
@@ -40,6 +42,7 @@ import {
 import { type Connection, clients, connect, hasWallet, switchTo } from "./lib/wallet.ts";
 
 const BACKUP_STORE = "assetclaw-pq-key-backup";
+const testUsdAbi = parseAbi(["function mint(address to, uint256 amount)"]);
 const app = document.getElementById("app") as HTMLElement;
 const local = localNetwork(location);
 const nets: Network[] = local ? [local, ...NETWORKS] : NETWORKS;
@@ -414,6 +417,29 @@ const actions: Record<string, [string, Handler]> = {
       notice("ok", `Sent ${f.get("amount")} ${t.symbol} to the vault.`, hash);
     },
   ],
+  "get-test-usd": [
+    "Getting 100 test tUSD. Confirm in your wallet…",
+    async () => {
+      const token = st.net.testToken;
+      if (!token) throw new Error(`${st.net.name} has no test token.`);
+      const { client, wallet } = io();
+      const account = st.conn!.account;
+      if (((await client.getCode({ address: token })) ?? "0x") === "0x") throw new Error(`The test token isn't on ${st.net.name}.`);
+      const t = await tokenInfo(client, token, account);
+      if (t.symbol !== "tUSD" || t.decimals !== 6) throw new Error("That address isn't the test token, so nothing was sent.");
+      const { request } = await client.simulateContract({
+        account,
+        address: token,
+        abi: testUsdAbi,
+        functionName: "mint",
+        args: [account, TEST_USD_GIFT],
+      });
+      const hash = await wallet.writeContract(request);
+      await client.waitForTransactionReceipt({ hash });
+      const after = await tokenInfo(client, token, account);
+      notice("ok", `Got 100 test tUSD. Your wallet now holds ${formatUnits(after.balance, 6)} tUSD.`, hash);
+    },
+  ],
   "add-token": [
     "Adding the token…",
     async (f) => {
@@ -744,6 +770,8 @@ function networkCard() {
     wallet = `<p>Wallet ${addr(st.conn.account)} is on another network.</p>${btn("switch-network", `Switch to ${st.net.name}`, { cls: "primary" })}`;
   } else {
     wallet = `<p>Wallet ${addr(st.conn.account)} on ${esc(st.net.name)}.</p><p class="muted">${esc(st.net.faucetHint)}</p>`;
+    if (st.net.testToken)
+      wallet += `<p class="muted">tUSD is a test token with no value, at ${addr(st.net.testToken)}. Get some to try the vault.</p>${btn("get-test-usd", "Get 100 test tUSD")}`;
   }
   return `<section class="card"><h2>Network and wallet</h2>
     <label for="net">Network</label><select id="net" data-change="network"${st.busy ? " disabled" : ""}>${opts}</select>
@@ -860,8 +888,9 @@ function vaultCards() {
         : `<p class="muted">No tokens yet.</p>`
     }
     <details><summary>Add money</summary><form data-action="deposit">
-      <label>Token address</label><input name="token" placeholder="0x…" autocomplete="off" required />
+      <label>Token address</label><input name="token" placeholder="0x…" autocomplete="off" required${st.net.testToken ? ` value="${esc(st.net.testToken)}"` : ""} />
       <label>Amount</label><input name="amount" inputmode="decimal" required />
+      ${st.net.testToken ? `<p class="muted">Filled in with test tUSD. Change it to send another token.</p>` : ""}
       ${submit("Send to vault")}</form></details>
     ${
       canAct && balances.length

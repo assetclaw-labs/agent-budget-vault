@@ -181,7 +181,7 @@ async function main() {
     await rpc("evm_mine");
   };
 
-  const url = `http://127.0.0.1:${PAGE_PORT}/?local=${factory}`;
+  const url = `http://127.0.0.1:${PAGE_PORT}/?local=${factory}&token=${token}`;
   const browser = await chromium.launch();
   const steps: string[] = [];
   const step = (s: string) => {
@@ -196,6 +196,11 @@ async function main() {
     await page.getByRole("button", { name: "Connect wallet" }).click();
     await page.getByText("on Local test chain.").waitFor();
     step("connects the wallet on the local chain");
+
+    await page.getByRole("button", { name: "Get 100 test tUSD" }).click();
+    await done(page, "Your wallet now holds 1100 tUSD");
+    assert.equal(await balance(OWNER), 1_100_000_000n);
+    step("gets 100 test tUSD from the test token button");
 
     await page.locator('form[data-action="new-key"] input[name="password"]').fill(PW);
     await page.locator('form[data-action="new-key"] input[name="password2"]').fill(PW);
@@ -232,7 +237,7 @@ async function main() {
     step("creates the vault with a guardian; the backup now names the vault");
 
     await openDetails(page, "Add money");
-    await page.locator('form[data-action="deposit"] input[name="token"]').fill(token);
+    assert.equal(await page.locator('form[data-action="deposit"] input[name="token"]').inputValue(), token);
     await page.locator('form[data-action="deposit"] input[name="amount"]').fill("100");
     await page.getByRole("button", { name: "Send to vault" }).click();
     await done(page, "Sent 100 tUSD to the vault");
@@ -292,7 +297,7 @@ async function main() {
     await page.locator('form[data-action="withdraw"] input[name="amount"]').fill("10");
     await page.getByRole("button", { name: "Withdraw", exact: true }).click();
     await done(page, "Withdrew 10 tUSD");
-    assert.equal(await balance(OWNER), 910_000_000n);
+    assert.equal(await balance(OWNER), 1_010_000_000n);
     step("withdraws 10 tUSD to the owner");
 
     await page.getByRole("button", { name: "Revoke now" }).click();

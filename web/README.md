@@ -18,6 +18,9 @@ What it does:
   day, and the wallets it may pay. Each change is a wallet transaction carrying a post-quantum
   signature. New agents, higher limits and new wallets wait 48 hours, and then anyone can run
   them from "Changes waiting".
+- **Test tokens.** "Get 100 test tUSD" mints the agent run's test token, which has no value,
+  to the connected wallet. It's offered only on the test networks, first checks that a contract
+  is there with the tUSD symbol and 6 decimals, and fills the token into "Add money".
 - **Watching.** Shows balances, what each agent has left today, and the latest payments.
 - **Stopping.** "Pause all agent spending" is one tap from the owner's or the guardian's wallet.
   "Revoke now" stops one agent. Unpausing and withdrawing need the post-quantum key and take
@@ -51,7 +54,7 @@ npm run e2e        # the page in Chromium against `hardhat node` (needs `npx pla
 ```
 
 For a local chain, deploy the stack to `hardhat node` and open the page from localhost with
-`?local=<factory address>`. `e2e/run.ts` does exactly that.
+`?local=<factory address>&token=<test token address>`. `e2e/run.ts` does exactly that.
 
 ## Tests
 
@@ -63,7 +66,8 @@ For a local chain, deploy the stack to `hardhat node` and open the page from loc
   the guardian, unpause, and a wallet recovery that is cancelled with the key, then started
   again and finished.
 - `e2e/run.ts`: the built page in Chromium, with a stand-in wallet that forwards to
-  `hardhat node`. It goes through the same story by tapping the page, including opening the
+  `hardhat node`. It goes through the same story by tapping the page, including the test tUSD
+  button and opening the
   backup file on a second "phone" and finishing the wallet recovery there.
 
 CI runs all three on every push ([ci.yml](../.github/workflows/ci.yml), job `web`).
