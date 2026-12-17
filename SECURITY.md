@@ -57,6 +57,13 @@ Known limits:
   key some other way loses the post-quantum second factor and is left with the wallet alone.
 - `available()` can read a stale value while an `execute` call is in progress. Nothing on-chain
   relies on it.
+- The Agent budget page (`web/`) keeps the key's backup in the browser's storage, encrypted with
+  the owner's password (scrypt, then AES-256-GCM). While the key is open, its seed sits in the
+  page's memory, so a malicious browser extension or a compromised wallet browser could read it.
+  That alone still can't move money without the owner's wallet. The page also warns on every
+  waiting recovery.
+- The backup file holds the blob's address for each chain, outside the encryption. The page checks
+  that address's code before use, so a changed address makes the key fail and leaks nothing.
 
 ## Out of scope
 

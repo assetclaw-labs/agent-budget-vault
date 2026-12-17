@@ -21,13 +21,14 @@ Nothing here is audited. Do not send real funds to anything built from this repo
 | [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same test cases, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
 | [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences, and the Medusa fuzzer checks the same six safety rules. Deployed on Arbitrum Sepolia, Robinhood Chain testnet and BNB Chain testnet. |
 | [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 26 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
+| [web](web/) | The Agent budget page for owners: makes the post-quantum key in the browser with an encrypted backup, creates the vault, gives agents budgets, shows spending, pauses with one tap, and recovers a lost key or wallet. 16 tests and a 15-step browser run against a local chain pass in CI. Not hosted yet. |
 
 ## Design
 
 See [docs/design.md](docs/design.md) for the vault's rules, the post-quantum owner key and how
 private payouts check recipients, [docs/security-scan.md](docs/security-scan.md) for the code
 scan results, and [SECURITY.md](SECURITY.md) for the threat model and what each check covers. Every
-push runs the tests, Slither and five minutes of Medusa fuzzing ([ci.yml](.github/workflows/ci.yml)).
+push runs the tests, Slither, five minutes of Medusa fuzzing and a browser run of the Agent budget page ([ci.yml](.github/workflows/ci.yml)).
 
 ## Deploy to the test network
 
@@ -117,6 +118,14 @@ It takes two runs, 48 hours apart, because the vault makes every new agent wait 
 
 Later runs spend again as the daily budget refills. Leave "owner_label" as `v1`; a new label starts
 over with a new vault. On each network it finds the factory in deployments/, so the factory box can stay empty.
+
+## Agent budget page
+
+[web/](web/) is a page where an owner does everything above without a terminal: make the
+post-quantum key, save its encrypted backup, create the vault, add an agent with its limits and
+approved wallets, run the changes after 48 hours, watch what agents spend, pause with one tap,
+and recover a lost key or wallet. On a phone, open it in a wallet app's browser. See
+[web/README.md](web/README.md) to run it.
 
 ## Volume report
 
