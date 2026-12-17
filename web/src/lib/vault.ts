@@ -14,7 +14,7 @@ import {
   zeroAddress,
 } from "viem";
 import { factoryAbi, vaultAbi } from "../../../agent/src/abi.ts";
-import type { Network } from "./networks.ts";
+import type { KnownCall, Network } from "./networks.ts";
 
 export interface TokenInfo {
   address: Address;
@@ -213,6 +213,7 @@ export async function loadVault(
   vault: Address,
   createdBlock: bigint,
   extraTokens: Address[] = [],
+  knownCalls: KnownCall[] = [],
 ): Promise<VaultView> {
   const read = <N extends "owner" | "pqKeyHash" | "withdrawTo" | "guardian" | "paused" | "nonce">(functionName: N) =>
     client.readContract({ address: vault, abi: vaultAbi, functionName } as never) as Promise<never>;
@@ -352,7 +353,7 @@ export async function loadVault(
   const queued: QueuedView[] = [];
   for (const q of queuedEvents) {
     const [eta] = await client.readContract({ address: vault, abi: vaultAbi, functionName: "queued", args: [q.id] });
-    if (eta !== 0n) queued.push({ ...q, what: describeAction(q.action, tokenInfos) });
+    if (eta !== 0n) queued.push({ ...q, what: describeAction(q.action, tokenInfos, knownCalls) });
   }
 
   // Newest 20 payments, with their block times.
@@ -393,8 +394,13 @@ export function amount(v: bigint, token: Address, tokens: Record<Address, TokenI
   return t ? `${formatUnits(v, t.decimals)} ${t.symbol}` : `${v} (raw units)`;
 }
 
+/** The page's name for a contract function, if it knows it. */
+export function knownCall(calls: KnownCall[] | undefined, target: string, selector: string): KnownCall | undefined {
+  return calls?.find((c) => c.target.toLowerCase() === target.toLowerCase() && c.selector.toLowerCase() === selector.toLowerCase());
+}
+
 /** A plain description of a setting change, for the list of changes waiting 48 hours. */
-export function describeAction(action: Hex, tokens: Record<Address, TokenInfo>): string {
+export function describeAction(action: Hex, tokens: Record<Address, TokenInfo>, knownCalls: KnownCall[] = []): string {
   let d;
   try {
     d = decodeFunctionData({ abi: vaultAbi, data: action });
@@ -409,8 +415,11 @@ export function describeAction(action: Hex, tokens: Record<Address, TokenInfo>):
       return `Limit agent ${short(a[0] as string)} to ${amount(a[2] as bigint, a[1] as Address, tokens)} a payment and ${amount(a[3] as bigint, a[1] as Address, tokens)} a day`;
     case "setRecipientAllowed":
       return `${a[1] ? "Approve" : "Remove"} wallet ${short(a[0] as string)}`;
-    case "setCallAllowed":
+    case "setCallAllowed": {
+      const k = knownCall(knownCalls, a[0] as string, a[1] as string);
+      if (k) return `${a[2] ? "Let agents use" : "Stop agents using"} ${k.name}`;
       return `${a[2] ? "Approve" : "Remove"} contract ${short(a[0] as string)} function ${a[1] as string}`;
+    }
     case "setGuardian":
       return `Set the guardian to ${short(a[0] as string)}`;
     case "setWithdrawTo":

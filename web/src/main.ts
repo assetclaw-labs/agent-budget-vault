@@ -37,6 +37,7 @@ import {
   dollars,
   factoryLaunch,
   factoryVersion,
+  knownCall,
   launchDepositProblem,
   loadVault,
   short,
@@ -262,7 +263,7 @@ async function lookUp() {
       throw new Error(`${a} wasn't made by AssetClaw's vault factory on ${st.net.name}.`);
     }
   }
-  st.vault = await loadVault(client, st.vaultAddr, st.createdBlock, savedTokens());
+  st.vault = await loadVault(client, st.vaultAddr, st.createdBlock, savedTokens(), st.net.calls ?? []);
 }
 
 async function run(label: string, fn: () => Promise<void>) {
@@ -404,17 +405,22 @@ const actions: Record<string, [string, Handler]> = {
       const guardian = g ? requireAddress(g, "The guardian") : ("0x0000000000000000000000000000000000000000" as Address);
       let setup: Hex[] | undefined;
       let firstToken: Address | undefined;
-      if (String(f.get("agent") ?? "").trim()) {
+      const calls = f.getAll("call").map((i) => st.net.calls?.[Number(i)]).filter((c) => !!c);
+      if (String(f.get("agent") ?? "").trim() || calls.length) {
         if ((st.versions[st.net.factory] ?? 1n) < 2n)
           throw new Error(`${st.net.name}'s vault factory is an older one that can't take a first budget. Leave the agent blank.`);
-        const now = Number((await client.getBlock()).timestamp);
-        const b = await readBudgetForm(f, client, now);
-        setup = [
-          encodeAction("setAgent", [b.agent, b.expiry]),
-          encodeAction("setTokenLimit", [b.agent, b.token, b.perPayment, b.perDay]),
-          ...b.wallets.map((w) => encodeAction("setRecipientAllowed", [w, true])),
-        ];
-        firstToken = b.token;
+        setup = calls.map((c) => encodeAction("setCallAllowed", [c.target, c.selector, true]));
+        if (String(f.get("agent") ?? "").trim()) {
+          const now = Number((await client.getBlock()).timestamp);
+          const b = await readBudgetForm(f, client, now);
+          setup = [
+            encodeAction("setAgent", [b.agent, b.expiry]),
+            encodeAction("setTokenLimit", [b.agent, b.token, b.perPayment, b.perDay]),
+            ...b.wallets.map((w) => encodeAction("setRecipientAllowed", [w, true])),
+            ...setup,
+          ];
+          firstToken = b.token;
+        }
       }
       const { request } = setup
         ? await client.simulateContract({
@@ -440,10 +446,11 @@ const actions: Record<string, [string, Handler]> = {
         storeBackup(key.backup);
       }
       if (st.vaultAddr && firstToken) saveToken(firstToken);
+      const works = [firstToken ? "the agent's budget" : "", ...calls.map((c) => c.name)].filter(Boolean).join(" and ");
       notice(
         "ok",
-        setup
-          ? "Vault created, and the agent's budget works now. Save the backup file again: it now names your vault."
+        works
+          ? `Vault created, and ${works} ${firstToken || calls.length > 1 ? "work" : "works"} now. Save the backup file again: it now names your vault.`
           : "Vault created. Save the backup file again: it now names your vault.",
         hash,
       );
@@ -600,6 +607,30 @@ const actions: Record<string, [string, Handler]> = {
       const hash = await wallet.writeContract(request);
       await client.waitForTransactionReceipt({ hash });
       notice("ok", `Agent ${short(agent)} can't spend any more.`, hash);
+    },
+  ],
+  "allow-call": [
+    "Allowing the contract. Confirm in your wallet…",
+    async (_f, i) => {
+      const c = st.net.calls?.[Number(i)];
+      if (!c) throw new Error("This page doesn't know that contract on this network.");
+      const r = await ownerAct("setCallAllowed", [c.target, c.selector, true]);
+      notice(
+        "ok",
+        r.queued
+          ? `Allowing ${c.name} waits 48 hours. Then you run it from "Changes waiting".`
+          : `Agents can use ${c.name} now.`,
+        r.hash,
+      );
+    },
+  ],
+  "remove-call": [
+    "Stopping agents using the contract. Confirm in your wallet…",
+    async (_f, arg) => {
+      const [target, selector] = arg.split("|");
+      const r = await ownerAct("setCallAllowed", [getAddress(target), selector as Hex, false]);
+      const k = knownCall(st.net.calls, target, selector);
+      notice("ok", `Agents can no longer use ${k ? k.name : `contract ${short(target)}`}.`, r.hash);
     },
   ],
   "remove-wallet": [
@@ -910,6 +941,44 @@ function keyCard() {
     ${btn("close-key", "Close key")}</section>`;
 }
 
+/** Tick boxes on the create form for the contracts this network's page knows. */
+function callTicks() {
+  const calls = st.net.calls ?? [];
+  if (!calls.length) return "";
+  return `<p class="muted">Contracts agents may call. The vault approves exactly what each call takes, inside the agent's limits, then resets the approval.</p>${calls
+    .map(
+      (c, i) =>
+        `<label class="tick"><input type="checkbox" name="call" value="${i}" /> Let agents use ${esc(c.name)}</label><div class="muted">${esc(c.what)} Ticking it now saves a 48-hour wait later.</div>`,
+    )
+    .join("")}`;
+}
+
+/** What agents may call through the vault, and buttons to allow the contracts this page knows. */
+function callsSection(v: VaultView, canAct: boolean) {
+  const rows = v.calls
+    .map((c) => {
+      const k = knownCall(st.net.calls, c.target, c.selector);
+      const label = k ? `${esc(k.name)} <span class="muted">${addr(c.target)}</span>` : `${addr(c.target)} <span class="muted">function ${esc(c.selector)}</span>`;
+      return `<li>${label} ${canAct ? btn("remove-call", "Remove", { arg: `${c.target}|${c.selector}` }) : ""}</li>`;
+    })
+    .join("");
+  const offers = (st.net.calls ?? [])
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => !v.calls.some((x) => knownCall([c], x.target, x.selector)))
+    .map(({ c, i }) => {
+      const action = encodeAction("setCallAllowed", [c.target, c.selector, true]).toLowerCase();
+      const waiting = v.queued.some((q) => q.action.toLowerCase() === action);
+      return waiting
+        ? `<p class="muted">Allowing ${esc(c.name)} is in "Changes waiting".</p>`
+        : `<p class="muted">${esc(c.what)} Allowing it waits 48 hours, like any change that lets agents do more.</p>${btn("allow-call", `Allow ${c.name}`, { arg: String(i), cls: "primary", disabled: !canAct })}`;
+    })
+    .join("");
+  if (!rows && !offers) return "";
+  return `<h3>Contracts agents may call</h3>
+    ${rows ? `<ul class="list">${rows}</ul>` : `<p class="muted">Agents can call no contract yet.</p>`}
+    ${offers}`;
+}
+
 function setupCard() {
   if (!st.conn || st.conn.chainId !== st.net.chain.id || st.vault) return "";
   const ready = st.key && st.blobOk && backupSaved();
@@ -941,7 +1010,7 @@ function setupCard() {
       <label>Token it spends</label><input name="token" placeholder="0x…" autocomplete="off"${tokenListAttr()}${st.net.testToken ? ` value="${esc(st.net.testToken)}"` : ""} />${tokenList()}
       <div class="row"><div><label>Most per payment</label><input name="perPayment" inputmode="decimal" /></div>
       <div><label>Most per day</label><input name="perDay" inputmode="decimal" /></div></div>
-      <label>Wallets it may pay (one per line)</label><textarea name="wallets" placeholder="0x…"></textarea></details>`
+      <label>Wallets it may pay (one per line)</label><textarea name="wallets" placeholder="0x…"></textarea>${callTicks()}</details>`
           : ""
       }
       ${why ? `<p class="warn">${esc(why)}</p>` : ""}
@@ -1038,6 +1107,7 @@ function vaultCards() {
         ? `<ul class="list">${v.recipients.map((r) => `<li>${addr(r)} ${canAct ? btn("remove-wallet", "Remove", { arg: r }) : ""}</li>`).join("")}</ul>`
         : `<p class="muted">Agents can pay no wallet yet.</p>`
     }
+    ${callsSection(v, canAct)}
     ${
       canAct
         ? `<details><summary>Add an agent or change its budget</summary><form data-action="add-agent">

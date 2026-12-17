@@ -20,6 +20,12 @@ What it does:
   create a vault, shows how much of the cap the vault holds, warns when it's over (agents can't
   spend until you withdraw the extra), refuses an "Add money" that would go over or use a token the
   cap doesn't count, and only offers budgets in the cap's stablecoins.
+- **AssetClaw bridge.** On Arbitrum One and Robinhood Chain the page knows one contract by name:
+  Relay's depository, where both SilentSwap routes deposit (`depositErc20`, the same address on
+  both chains, in [src/lib/calls.ts](src/lib/calls.ts)). Ticking it on the create form allows it
+  from creation. On an existing vault, "Allow AssetClaw bridge (SilentSwap)" queues the change for
+  48 hours, and Remove stops it at once. With it allowed, AssetClaw's `bridge_build` with `vault`
+  builds one `execute` call that agents send from their own wallet.
 - **Agents.** Gives an agent a budget: how many days, the token, the most per payment and per
   day, and the wallets it may pay. Each change is a wallet transaction carrying a post-quantum
   signature. New agents, higher limits and new wallets wait 48 hours, and then anyone can run

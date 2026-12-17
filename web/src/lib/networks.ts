@@ -8,6 +8,9 @@ import arbOne from "../../../deployments/arbitrum-one.json";
 import arbSepolia from "../../../deployments/arbitrum-sepolia.json";
 import rhTestnet from "../../../deployments/robinhood-testnet.json";
 import rhMainnet from "../../../deployments/robinhood.json";
+import { ASSETCLAW_BRIDGE, type KnownCall } from "./calls.ts";
+
+export type { KnownCall };
 
 export interface Network {
   id: string;
@@ -25,6 +28,8 @@ export interface Network {
   mainnet?: boolean;
   /** Names for the tokens a user is likely to use here (the launch tokens), by address. */
   tokenNames?: Record<Address, string>;
+  /** Contracts the page offers to let agents call through the vault, each with one button. */
+  calls?: KnownCall[];
 }
 
 function names(map: Record<string, string>): Record<Address, string> {
@@ -70,6 +75,7 @@ export const NETWORKS: Network[] = [
     faucetHint: "Gas is paid in real ETH on Arbitrum One.",
     mainnet: true,
     tokenNames: names(arbOne.launchTokenNames),
+    calls: [ASSETCLAW_BRIDGE],
   },
   {
     id: "robinhood",
@@ -82,6 +88,7 @@ export const NETWORKS: Network[] = [
     faucetHint: "Gas is paid in real ETH on Robinhood Chain.",
     mainnet: true,
     tokenNames: names(rhMainnet.launchTokenNames),
+    calls: [ASSETCLAW_BRIDGE],
   },
 ];
 
