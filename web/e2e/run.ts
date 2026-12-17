@@ -356,6 +356,7 @@ async function main() {
     const p3 = phone3.page;
     await p3.goto(url);
     await p3.getByRole("button", { name: "Connect wallet" }).click();
+    await p3.getByText("on Local test chain.").waitFor();
     await p3.locator('form[data-action="new-key"] input[name="password"]').fill(PW);
     await p3.locator('form[data-action="new-key"] input[name="password2"]').fill(PW);
     await p3.getByRole("button", { name: "Make key" }).click();
