@@ -135,6 +135,20 @@ contract VaultHandler is TestBase {
         } catch {}
     }
 
+    /// The owner's wallet, the agent or a stranger tries to give an agent a budget through the
+    /// one-time setup, skipping the 48-hour wait. Only the factory may, at creation.
+    function attackerRunsSetup(uint256 who, uint256 cap) external {
+        calls++;
+        address[3] memory callers = [owner, agent, mallory];
+        bytes[] memory a = new bytes[](2);
+        a[0] = abi.encodeCall(AgentBudgetVault.setAgent, (mallory, uint64(block.timestamp + 1 days)));
+        a[1] = abi.encodeCall(AgentBudgetVault.setTokenLimit, (agent, address(usdc), uint128(bound(cap, 1, 1e12)), 1e12));
+        vm.prank(callers[who % 3]);
+        try vault.initialSetup(a) {
+            _breaks("someone ran the one-time setup on a live vault");
+        } catch {}
+    }
+
     function agentPaysUnknownWallet(uint256 amount) external {
         calls++;
         vm.prank(agent);

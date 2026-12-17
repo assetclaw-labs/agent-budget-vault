@@ -106,6 +106,7 @@ const result = await deployFactoryAndCheck(client, deployer, {
   pq: { publicKey: pqKey.vaultKey, keyHash: pqKey.keyHash, sign: mlDsaSigner(pqKey.secretKey) },
 });
 if (!result.brokenSignatureRejected) fail("A broken post-quantum signature was not rejected.");
+if (!result.firstBudgetAtOnce) fail("The demo vault's first budget did not take effect at creation.");
 
 const out = {
   network: net.name,
@@ -115,6 +116,7 @@ const out = {
   mlDsa44Verifier: inner,
   demoOwnerKeyBlob: pqKey.blob,
   factory: result.factory,
+  factoryVersion: 2,
   demoVault: result.demoVault,
   ownerActionTx: result.ownerActionTx,
   ownerActionGas: result.ownerActionGas.toString(),
@@ -139,6 +141,7 @@ ${inner ? `| ML-DSA-44 verifier (plain EVM) | ${link(inner)} |\n| Keccak helper 
 - The verifier gave the right answer on ${results.length} of ${results.length} ML-DSA-44 test vectors (2 keys, with context strings).
 - An owner action signed with a real ML-DSA-44 key went through: ${link(result.ownerActionTx, "tx")}, ${result.ownerActionGas} gas.
 - The same action with a broken signature was refused.
+- The demo vault was created with one wallet already approved, live in the same transaction, and the signed action above removed it at once.
 
 Test network only. Nothing here holds real funds.
 `;

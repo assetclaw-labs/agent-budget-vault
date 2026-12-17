@@ -24,6 +24,7 @@ contract VaultMedusa {
     function ownerRaisesCapAndTriesToSkipTheWait(uint256 newCap) external { h.ownerRaisesCapAndTriesToSkipTheWait(newCap); }
     function strangerPays(uint256 amount) external { h.strangerPays(amount); }
     function agentPaysUnknownWallet(uint256 amount) external { h.agentPaysUnknownWallet(amount); }
+    function attackerRunsSetup(uint256 who, uint256 cap) external { h.attackerRunsSetup(who, cap); }
     function agentCallsTheToken(uint256 amount) external { h.agentCallsTheToken(amount); }
     function agentChangesItsOwnLimits(uint256 cap) external { h.agentChangesItsOwnLimits(cap); }
     function attackerSendsOwnerAction(uint256 which, bytes calldata sig) external { h.attackerSendsOwnerAction(which, sig); }

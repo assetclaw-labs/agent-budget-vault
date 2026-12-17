@@ -100,7 +100,8 @@ export async function vaultOf(client: PublicClient, net: Network, owner: Address
 
 /** The block where the factory made this vault; undefined if this factory never made it. */
 export async function vaultCreatedBlock(client: PublicClient, net: Network, vault: Address) {
-  const latest = await client.getBlockNumber();
+  // cacheTime 0: right after a create, a cached block number can be older than the vault.
+  const latest = await client.getBlockNumber({ cacheTime: 0 });
   const logs = await getLogsSafe(
     (fromBlock, toBlock) =>
       client.getLogs({ address: net.factory, event: vaultCreated, args: { vault }, fromBlock, toBlock }),
@@ -117,6 +118,16 @@ export async function tokenInfo(client: PublicClient, token: Address, holder: Ad
     client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [holder] }).catch(() => 0n),
   ]);
   return { address: token, symbol: cleanSymbol(symbol), decimals, balance };
+}
+
+/** The factory's VERSION: 2 and up can give a vault its first budget at creation. The first
+ *  factories had no VERSION and count as 1. */
+export async function factoryVersion(client: PublicClient, factory: Address): Promise<bigint> {
+  try {
+    return await client.readContract({ address: factory, abi: factoryAbi, functionName: "VERSION" });
+  } catch {
+    return 1n;
+  }
 }
 
 /** Token symbols come from the token contract, so anyone can set them: keep only plain characters. */

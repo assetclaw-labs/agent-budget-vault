@@ -19,9 +19,9 @@ Nothing here is audited. Do not send real funds to anything built from this repo
 | --- | --- |
 | [vault/contracts/pq](vault/contracts/pq/) | ML-DSA-44 verifier in plain Solidity, from Fireblocks Labs (MIT, unaudited), with context-string support added. Passes all 15 NIST, 129 browser-library and 180 Wycheproof test cases on a local chain. An owner action with it cost 1,451,996 gas on Arbitrum Sepolia. This is the one the deploy uses. |
 | [pq-verifier](pq-verifier/) | ML-DSA-44 verifier in Stylus (Rust): cheaper, passes the same test cases, 15 KB. Waiting: Arbitrum paused new Stylus contracts on 2 October 2026. |
-| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, key recovery. 71 tests pass, including random attack sequences, and the Medusa fuzzer checks the same six safety rules. Deployed on Arbitrum Sepolia, Robinhood Chain testnet and BNB Chain testnet. |
-| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 26 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
-| [web](web/) | The Agent budget page for owners: makes the post-quantum key in the browser with an encrypted backup, creates the vault, gives agents budgets, shows spending, pauses with one tap, and recovers a lost key or wallet. 16 tests and a 16-step browser run against a local chain pass in CI. Published on GitHub Pages. |
+| [vault](vault/) | Vault and factory in Solidity: agent caps, allow lists, pause, withdrawals, post-quantum owner signature, 48-hour wait on loosening, an optional first budget that works from creation, key recovery. 76 tests pass, including random attack sequences, and the Medusa fuzzer checks the same six safety rules. Deployed on Arbitrum Sepolia, Robinhood Chain testnet and BNB Chain testnet. |
+| [agent](agent/) | TypeScript tools and an MCP server so AI agents can check their budget, pay and call routers through the vault, plus owner tools that register the post-quantum key. 27 end-to-end tests pass on a local chain, and an agent run workflow tries it on a test network. |
+| [web](web/) | The Agent budget page for owners: makes the post-quantum key in the browser with an encrypted backup, creates the vault, gives agents budgets (the first one can work at once), shows spending, pauses with one tap, and recovers a lost key or wallet. 17 tests and an 18-step browser run against a local chain pass in CI. Published on GitHub Pages. |
 
 ## Design
 
@@ -105,7 +105,13 @@ agent is a script that uses the same tools the MCP server gives an AI agent. It 
 (tUSD) that has no value, and only free test coins for gas, from the same wallet secret as the
 deploy.
 
-It takes two runs, 48 hours apart, because the vault makes every new agent wait 48 hours:
+With a factory deployed from this version (`VERSION` 2), one run does it all: the vault is created
+with its first budget already in place (add the agent, cap it at 50 tUSD a payment and 100 tUSD a
+day, approve three wallets), the agent pays two approved wallets 40 tUSD each, and the vault refuses
+the same four bad payments as below.
+
+With an older factory it takes two runs, 48 hours apart, because that vault makes every new agent
+wait 48 hours:
 
 1. **Run 1.** Open Actions, then "Agent run", then Run workflow, with network `arbitrum-sepolia`.
    It makes the test token and a vault holding 1000 tUSD, and the owner signs five changes with the
@@ -122,8 +128,8 @@ over with a new vault. On each network it finds the factory in deployments/, so 
 ## Agent budget page
 
 [web/](web/) is a page where an owner does everything above without a terminal: make the
-post-quantum key, save its encrypted backup, create the vault, add an agent with its limits and
-approved wallets, run the changes after 48 hours, watch what agents spend, pause with one tap,
+post-quantum key, save its encrypted backup, create the vault, optionally with an agent's first budget that works at once, add agents with
+their limits and approved wallets, run the changes after 48 hours, watch what agents spend, pause with one tap,
 and recover a lost key or wallet. On a phone, open it in a wallet app's browser. It's published
 at https://assetclaw-labs.github.io/agent-budget-vault/ by the "Publish page" workflow
 ([pages.yml](.github/workflows/pages.yml)), for test networks only. See

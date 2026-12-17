@@ -13,7 +13,8 @@ What it does:
   transaction of about 13 million gas. The blob's address goes into the backup, because every
   signature needs it.
 - **Vault.** Creates the vault only after the backup is saved. A payout address and a guardian
-  are optional. The vault's address also goes into the backup, for recovery after a lost wallet.
+  are optional. On a factory with `VERSION` 2, "Give an agent its first budget now" sets the
+  agent, its limits and its wallets in the same transaction, so the agent can spend at once. The vault's address also goes into the backup, for recovery after a lost wallet.
 - **Agents.** Gives an agent a budget: how many days, the token, the most per payment and per
   day, and the wallets it may pay. Each change is a wallet transaction carrying a post-quantum
   signature. New agents, higher limits and new wallets wait 48 hours, and then anyone can run
@@ -63,11 +64,11 @@ For a local chain, deploy the stack to `hardhat node` and open the page from loc
   chain, and how waiting changes are described.
 - `test/flow.test.ts`: the functions the page calls, on Hardhat's in-process chain with the real
   verifier. Covers key, blob, vault, a budget queued and run after 48 hours, a payment, pause by
-  the guardian, unpause, and a wallet recovery that is cancelled with the key, then started
-  again and finished.
+  the guardian, unpause, a wallet recovery that is cancelled with the key, then started
+  again and finished, and a second vault created with its first budget that pays at once.
 - `e2e/run.ts`: the built page in Chromium, with a stand-in wallet that forwards to
   `hardhat node`. It goes through the same story by tapping the page, including the test tUSD
-  button and opening the
-  backup file on a second "phone" and finishing the wallet recovery there.
+  button and opening the backup file on a second "phone" and finishing the wallet recovery
+  there. Last, a third owner creates a vault with its first budget, and the agent pays at once.
 
 CI runs all three on every push ([ci.yml](../.github/workflows/ci.yml), job `web`).

@@ -69,6 +69,8 @@ before(async () => {
     factory,
     tokenArtifact: artifact("contracts/demo/TestUsd.sol/TestUsd.json"),
     wallets: deriveWallets(hardhat, transport, DEPLOYER),
+    // These first tests follow a vault from an older factory, where every budget waits 48 hours.
+    firstBudgetAtCreation: false,
   };
 });
 
@@ -168,5 +170,29 @@ describe("agent run", () => {
     }
     assert.equal(new Set(v.rows.map((r) => `${r.txHash}:${r.logIndex}`)).size, v.rows.length);
     assert.ok(v.rows.every((r) => r.kind === "direct" && r.amount === LIMITS.payment));
+  });
+
+  it("with this factory, a fresh run creates the vault with its budget and spends at once", async () => {
+    const t = custom(rpc);
+    const r = await runAgent({ ...ctx, wallets: deriveWallets(hardhat, t, DEPLOYER, "at-creation"), firstBudgetAtCreation: undefined });
+    assert.equal(r.step, "spent");
+    assert.equal(r.budgetAtCreation, true);
+    assert.equal(r.queuedTxs.length, 0);
+    assert.equal(r.executedTxs.length, 0);
+    assert.equal(r.availableBefore, LIMITS.perDay);
+    assert.equal(r.payments.length, 2);
+    assert.deepEqual(
+      r.refusals.map((x) => x.vaultSaid),
+      ["OverDailyCap", "RecipientNotAllowed", "OverPaymentCap", "NotAnAgent"],
+    );
+    const nonce = await ctx.client.readContract({ address: r.vault, abi: vaultAbi, functionName: "nonce" });
+    assert.equal(nonce, 0n, "no owner signature was needed for the first budget");
+
+    // A run the next day finds the same vault and spends again.
+    await skip(24 * 3600);
+    const again = await runAgent({ ...ctx, wallets: deriveWallets(hardhat, t, DEPLOYER, "at-creation"), firstBudgetAtCreation: undefined });
+    assert.equal(again.step, "spent");
+    assert.equal(again.vault, r.vault);
+    assert.equal(again.payments.length, 2);
   });
 });

@@ -64,6 +64,8 @@ export interface DeployResult {
   ownerActionTx: Hex;
   ownerActionGas: bigint;
   brokenSignatureRejected: boolean;
+  /** The demo vault was created with a wallet already approved, in the same transaction. */
+  firstBudgetAtOnce: boolean;
 }
 
 export async function deployFactoryAndCheck(
@@ -85,12 +87,14 @@ export async function deployFactoryAndCheck(
   if (deployReceipt.status !== "success" || !deployReceipt.contractAddress) throw new Error("Factory deploy failed.");
   const factory = getAddress(deployReceipt.contractAddress);
 
+  // The demo vault gets a first budget at creation: one approved wallet, live at once.
+  const DEAD = "0x000000000000000000000000000000000000dEaD";
   const { request } = await client.simulateContract({
     account: deployer.account,
     address: factory,
     abi: factoryAbi,
-    functionName: "createVault",
-    args: [args.pq.keyHash, me, "0x0000000000000000000000000000000000000000"],
+    functionName: "createVaultWithSetup",
+    args: [args.pq.keyHash, me, "0x0000000000000000000000000000000000000000", [encodeAction("setRecipientAllowed", [DEAD, true])]],
   });
   const createHash = await deployer.writeContract(request);
   await client.waitForTransactionReceipt({ hash: createHash });
@@ -98,8 +102,15 @@ export async function deployFactoryAndCheck(
     await client.readContract({ address: factory, abi: factoryAbi, functionName: "vaultOf", args: [me] }),
   );
 
-  // Removing a wallet from the list tightens the rules, so it runs at once and needs no wait.
-  const action = encodeAction("setRecipientAllowed", ["0x000000000000000000000000000000000000dEaD", false]);
+  const firstBudgetAtOnce = await client.readContract({
+    address: demoVault,
+    abi: vaultAbi,
+    functionName: "allowedRecipients",
+    args: [DEAD],
+  });
+
+  // Removing that wallet tightens the rules, so it runs at once and needs no wait.
+  const action = encodeAction("setRecipientAllowed", [DEAD, false]);
 
   // A broken signature must be refused.
   const nonce = await client.readContract({ address: demoVault, abi: vaultAbi, functionName: "nonce" });
@@ -128,7 +139,20 @@ export async function deployFactoryAndCheck(
   const receipt = await client.waitForTransactionReceipt({ hash: r.hash });
   if (receipt.status !== "success") throw new Error("The signed owner action failed.");
 
-  return { factory, demoVault, ownerActionTx: r.hash, ownerActionGas: receipt.gasUsed, brokenSignatureRejected };
+  const removed = !(await client.readContract({
+    address: demoVault,
+    abi: vaultAbi,
+    functionName: "allowedRecipients",
+    args: [DEAD],
+  }));
+  return {
+    factory,
+    demoVault,
+    ownerActionTx: r.hash,
+    ownerActionGas: receipt.gasUsed,
+    brokenSignatureRejected,
+    firstBudgetAtOnce: firstBudgetAtOnce && removed,
+  };
 }
 
 export function readArtifact(vaultDir: string, rel: string) {

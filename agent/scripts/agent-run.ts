@@ -1,5 +1,5 @@
 // The agent run on a test network: a scripted agent spends from a real vault inside its owner's
-// limits and is refused past them. See src/agentrun.ts for the two steps. Run by
+// limits and is refused past them. See src/agentrun.ts for how it runs. Run by
 // .github/workflows/agent-run.yml.
 //
 //   NETWORK          arbitrum-sepolia (default), bsc-testnet or robinhood-testnet; see networks.ts
@@ -106,7 +106,7 @@ ${people}`;
 } else {
   summary = `## Agent run on ${net.name}: the agent spent inside its limits
 
-${r.executedTxs.length ? `Ran the owner's ${r.executedTxs.length} queued changes: ${r.executedTxs.map((h) => link(h, "tx")).join(", ")}\n\n` : ""}The agent could spend ${t(r.availableBefore)} today (cap ${t(LIMITS.perDay)} a day, ${t(LIMITS.perPayment)} a payment).
+${r.budgetAtCreation && r.createTx ? `Created the vault with the agent's budget already in place (${link(r.createTx, "tx")}): add the agent, cap it at ${t(LIMITS.perPayment)} a payment and ${t(LIMITS.perDay)} a day, and approve three wallets. The vault was empty then, so this needed no 48-hour wait, and the agent spent in the same run. Any later change that loosens limits still waits 48 hours.\n\n` : ""}${r.executedTxs.length ? `Ran the owner's ${r.executedTxs.length} queued changes: ${r.executedTxs.map((h) => link(h, "tx")).join(", ")}\n\n` : ""}The agent could spend ${t(r.availableBefore)} today (cap ${t(LIMITS.perDay)} a day, ${t(LIMITS.perPayment)} a payment).
 
 **Payments that went through**
 

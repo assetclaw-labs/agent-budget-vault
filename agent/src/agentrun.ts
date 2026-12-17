@@ -1,12 +1,15 @@
 // The agent run: a scripted agent spends from a real vault on a test network, inside the
 // limits its owner set, and is refused when it tries to go past them.
 //
-// It runs in two steps, because the vault makes the owner wait 48 hours before any change
-// that loosens limits (adding an agent, raising a cap, approving a wallet) takes effect:
+// With a factory of VERSION 2 or later, it runs in one go: the vault is created with the
+// agent's first budget (add the agent, cap it at 50 tUSD a payment and 100 tUSD a day, and
+// approve three wallets) in the same transaction, gets 1,000 tUSD, and the agent spends at once.
+//
+// With an older factory, it runs in two steps, because the vault makes the owner wait 48 hours
+// before any change that loosens limits (adding an agent, raising a cap, approving a wallet):
 //
 //   1. Set up: a test token, the owner's post-quantum key, the vault, 1,000 tUSD in it, and
-//      five owner changes signed with ML-DSA-44 and queued: add the agent, give it a cap of
-//      50 tUSD a payment and 100 tUSD a day, and approve three wallets.
+//      those five owner changes signed with ML-DSA-44 and queued.
 //   2. Spend (any time from 48 hours to 16 days later): run the queued changes, then the
 //      agent pays two approved wallets and tries four things the vault must refuse.
 //
@@ -94,6 +97,8 @@ export interface RunContext {
   tokenArtifact: { abi: readonly unknown[]; bytecode: Hex };
   wallets: RunWallets;
   agentExpiry?: bigint;
+  /** Give the vault its first budget when creating it. Default: when the factory supports it. */
+  firstBudgetAtCreation?: boolean;
   log?: (line: string) => void;
 }
 
@@ -119,6 +124,9 @@ export interface RunReport {
   unknownWallet: Address;
   /** Unix seconds when the queued changes can run. */
   readyAt?: number;
+  /** The vault was created with the agent's budget already in place. */
+  budgetAtCreation?: boolean;
+  createTx?: Hex;
   queuedTxs: Hex[];
   executedTxs: Hex[];
   payments: Payment[];
@@ -161,6 +169,15 @@ async function topUp(ctx: RunContext, who: Agent, gas: bigint) {
   if (has >= want) return;
   const hash = await ctx.deployer.sendTransaction({ to: who.account.address, value: want - has } as never);
   await ctx.client.waitForTransactionReceipt({ hash });
+}
+
+/** The factory's VERSION; the first factories had none and count as 1. */
+export async function factoryVersion(client: PublicClient, factory: Address): Promise<bigint> {
+  try {
+    return await client.readContract({ address: factory, abi: factoryAbi, functionName: "VERSION" });
+  } catch {
+    return 1n;
+  }
 }
 
 /** Runs whichever step comes next and reports what it did. */
@@ -220,19 +237,35 @@ export async function runAgent(ctx: RunContext): Promise<RunReport> {
     const blobHash = keccak256((await client.getCode({ address: blobAt })) as Hex);
     const vaultKey = evmVaultKey(blobAt, blobHash);
 
-    const { request } = await client.simulateContract({
-      account: w.owner.account,
-      address: ctx.factory,
-      abi: factoryAbi,
-      functionName: "createVault",
-      args: [keccak256(vaultKey), ownerAddr, zeroAddress],
-    });
-    await client.waitForTransactionReceipt({ hash: await w.owner.writeContract(request) });
+    const atCreation = ctx.firstBudgetAtCreation ?? (await factoryVersion(client, ctx.factory)) >= 2n;
+    const { request } = atCreation
+      ? await client.simulateContract({
+          account: w.owner.account,
+          address: ctx.factory,
+          abi: factoryAbi,
+          functionName: "createVaultWithSetup",
+          args: [keccak256(vaultKey), ownerAddr, zeroAddress, actions],
+        })
+      : await client.simulateContract({
+          account: w.owner.account,
+          address: ctx.factory,
+          abi: factoryAbi,
+          functionName: "createVault",
+          args: [keccak256(vaultKey), ownerAddr, zeroAddress],
+        });
+    const createTx = await w.owner.writeContract(request as never);
+    await client.waitForTransactionReceipt({ hash: createTx });
     vault = getAddress(
       await client.readContract({ address: ctx.factory, abi: factoryAbi, functionName: "vaultOf", args: [ownerAddr] }),
     );
-    log(`Created the vault at ${vault}.`);
     report.vault = vault;
+    report.createTx = createTx;
+    if (atCreation) {
+      report.budgetAtCreation = true;
+      log(`Created the vault at ${vault} with the agent's budget already in place.`);
+    } else {
+      log(`Created the vault at ${vault}.`);
+    }
 
     // Anyone can mint the test token, so the owner just mints straight into the vault.
     const mint = await w.owner.writeContract({
@@ -244,20 +277,26 @@ export async function runAgent(ctx: RunContext): Promise<RunReport> {
     await client.waitForTransactionReceipt({ hash: mint });
     log(`Put ${formatUnits(LIMITS.minted, 6)} tUSD in the vault.`);
 
-    for (const action of actions) {
-      const r = await ownerAction(client, w.owner, { vault, action, publicKey: vaultKey, sign });
-      if (!r.queued) throw new Error("A loosening change ran at once; the vault should have queued it.");
-      report.queuedTxs.push(r.hash);
-      report.readyAt = r.queued.readyAt;
+    if (!atCreation) {
+      for (const action of actions) {
+        const r = await ownerAction(client, w.owner, { vault, action, publicKey: vaultKey, sign });
+        if (!r.queued) throw new Error("A loosening change ran at once; the vault should have queued it.");
+        report.queuedTxs.push(r.hash);
+        report.readyAt = r.queued.readyAt;
+      }
+      log(`Queued ${actions.length} owner changes, each signed with ML-DSA-44. They can run after ${iso(report.readyAt)}.`);
+      return report;
     }
-    log(`Queued ${actions.length} owner changes, each signed with ML-DSA-44. They can run after ${iso(report.readyAt)}.`);
-    return report;
   }
   report.vault = vault;
 
   // ---- Waiting, or run the queued changes ----------------------------------------------
+  // A vault created with its budget used no owner signature for it: nonce 0, agent active.
   const nonce = await client.readContract({ address: vault, abi: vaultAbi, functionName: "nonce" });
-  if (nonce < BigInt(actions.length)) {
+  const [agentActive] = await client.readContract({ address: vault, abi: vaultAbi, functionName: "agents", args: [w.agent.account.address] });
+  if (nonce === 0n && agentActive) {
+    report.budgetAtCreation = true;
+  } else if (nonce < BigInt(actions.length)) {
     throw new Error(
       `The vault has only ${nonce} of the ${actions.length} owner changes queued. A set-up run stopped part way; ` +
         "run again with a new label (OWNER_LABEL=v2).",

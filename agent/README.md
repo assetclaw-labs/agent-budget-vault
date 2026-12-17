@@ -65,12 +65,13 @@ test cases through the
 adapter the vault uses, the code-hash pin, degenerate keys, and a real vault with a real ML-DSA-44
 owner action (about 1.33M gas). The Stylus verifier is tested in [pq-verifier](../pq-verifier/).
 
-6 more test the agent run and the volume report (`src/agentrun.ts` and `src/volume.ts`, run by
+7 more test the agent run and the volume report (`src/agentrun.ts` and `src/volume.ts`, run by
 `scripts/agent-run.ts` and `scripts/volume.ts` from the "Agent run" and "Volume report"
-workflows): set-up queues five owner changes, nothing runs before the 48 hours are up, then the agent
+workflows): with an older factory set-up queues five owner changes, nothing runs before the 48 hours are up, then the agent
 makes two payments and the vault refuses four others with `OverDailyCap`, `RecipientNotAllowed`,
 `OverPaymentCap` and `NotAnAgent`, a day later the budget has refilled, and the volume report
-counts each payment once, per token and day.
+counts each payment once, per token and day. One more checks that with this factory a fresh run
+creates the vault with its budget and spends at once.
 
 `src/pqblob.ts` registers an owner's key for the Solidity verifier: it makes the key from a
 32-byte seed, refuses degenerate keys, builds the key "blob" (a port of Fireblocks' `prepare.py`),

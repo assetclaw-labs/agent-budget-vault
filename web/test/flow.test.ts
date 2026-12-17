@@ -37,7 +37,7 @@ import {
   signWalletRecovery,
   vaultKeyOn,
 } from "../src/lib/key.ts";
-import { getLogsSafe, loadVault, vaultCreatedBlock, vaultOf } from "../src/lib/vault.ts";
+import { factoryVersion, getLogsSafe, loadVault, vaultCreatedBlock, vaultOf } from "../src/lib/vault.ts";
 
 const vaultDir = fileURLToPath(new URL("../../vault/", import.meta.url));
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -262,6 +262,45 @@ describe("the page's owner flow", () => {
     v = await loadVault(client, vault, created);
     assert.equal(v.owner, newOwner);
     assert.equal(v.recovery.kind, "none");
+  });
+
+  it("creates a vault with its first budget in place, so the agent can spend at once", async () => {
+    assert.equal(await factoryVersion(client, net.factory), 2n);
+    assert.equal(await factoryVersion(client, token), 1n, "a contract with no VERSION counts as an old factory");
+
+    const vk = vaultKeyOn(key, hardhat.id)!;
+    const expiry = BigInt(Number((await client.getBlock()).timestamp) + 30 * 86400);
+    const setup = [
+      encodeAction("setAgent", [w.agent.account.address, expiry]),
+      encodeAction("setTokenLimit", [w.agent.account.address, token, 4_000_000n, 12_000_000n]),
+      encodeAction("setRecipientAllowed", [PAYEE, true]),
+    ];
+    const { request } = await client.simulateContract({
+      account: w.guardian.account,
+      address: net.factory,
+      abi: factoryAbi,
+      functionName: "createVaultWithSetup",
+      args: [vk.keyHash, w.guardian.account.address, w.owner.account.address, setup],
+    });
+    await client.waitForTransactionReceipt({ hash: await w.guardian.writeContract(request) });
+    const second = (await vaultOf(client, net as never, w.guardian.account.address))!;
+    const at = (await vaultCreatedBlock(client, net as never, second))!;
+    assert.ok(at > created, "found at once, right after the create");
+
+    let v = await loadVault(client, second, at, [token]);
+    assert.deepEqual(v.queued, []);
+    assert.equal(v.agents.length, 1);
+    assert.equal(v.agents[0].active, true);
+    assert.deepEqual(
+      v.agents[0].limits.map((l) => [l.perPayment, l.perDay]),
+      [[4_000_000n, 12_000_000n]],
+    );
+    assert.deepEqual(v.recipients, [PAYEE]);
+
+    await send(w.deployer, token, "mint", [second, 50_000_000n], artifact("contracts/demo/TestUsd.sol/TestUsd.json").abi);
+    await pay(client, w.agent, { vault: second, token, to: PAYEE, amount: 4_000_000n });
+    v = await loadVault(client, second, at, [token]);
+    assert.equal(v.agents[0].limits[0].available, 8_000_000n);
   });
 });
 

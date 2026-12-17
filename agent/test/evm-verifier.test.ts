@@ -187,6 +187,7 @@ describe("EVM ML-DSA-44 verifier", () => {
       pq: { publicKey: pq.vaultKey, keyHash: pq.keyHash, sign: mlDsaSigner(pq.secretKey) },
     });
     assert.equal(r.brokenSignatureRejected, true);
+    assert.equal(r.firstBudgetAtOnce, true);
     console.log(`  blob deploy: ${pq.blobGas} gas; owner action with the EVM verifier: ${r.ownerActionGas} gas`);
     assert.ok(r.ownerActionGas < 3_000_000n);
   });

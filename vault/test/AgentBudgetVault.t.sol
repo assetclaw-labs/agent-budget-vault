@@ -790,4 +790,100 @@ contract AgentBudgetVaultFactoryTest is TestBase {
         vm.expectRevert(AgentBudgetVault.WrongPqKey.selector);
         factory.createVault(bytes32(0), withdrawTo, address(0));
     }
+
+    // ---------------- first budget, applied at creation ----------------
+
+    function _firstBudget(address agent_, address token, address payee) internal view returns (bytes[] memory a) {
+        a = new bytes[](3);
+        a[0] = abi.encodeCall(AgentBudgetVault.setAgent, (agent_, uint64(block.timestamp + 30 days)));
+        a[1] = abi.encodeCall(AgentBudgetVault.setTokenLimit, (agent_, token, 50e6, 100e6));
+        a[2] = abi.encodeCall(AgentBudgetVault.setRecipientAllowed, (payee, true));
+    }
+
+    function test_firstBudgetStartsAtOnce() public {
+        MockToken usd = new MockToken("USD", "USD");
+        address agent = address(0xA6E47);
+        address payee = address(0xA1);
+        address predicted = factory.predictVault(owner, keyHash, withdrawTo, address(0));
+        vm.prank(owner);
+        AgentBudgetVault vault = AgentBudgetVault(
+            factory.createVaultWithSetup(keyHash, withdrawTo, address(0), _firstBudget(agent, address(usd), payee))
+        );
+        assertEq(address(vault), predicted, "predicted address");
+        assertTrue(vault.initialSetupDone(), "setup closed");
+        assertEq(vault.nonce(), 0, "no signature used");
+        usd.mint(address(vault), 1_000e6);
+        vm.prank(agent);
+        vault.pay(address(usd), payee, 50e6);
+        assertEq(usd.balanceOf(payee), 50e6, "paid in the same block as creation");
+        assertEq(vault.available(agent, address(usd)), 50e6, "daily cap applies");
+        vm.prank(agent);
+        vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.OverPaymentCap.selector, 51e6, 50e6));
+        vault.pay(address(usd), payee, 51e6);
+    }
+
+    function test_setupCannotTouchOwnerKeysGuardianOrMoney() public {
+        bytes[5] memory banned = [
+            abi.encodeCall(AgentBudgetVault.setOwner, (address(0xBAD))),
+            abi.encodeCall(AgentBudgetVault.setPqKey, (keccak256("other key"))),
+            abi.encodeCall(AgentBudgetVault.setGuardian, (address(0xBAD))),
+            abi.encodeCall(AgentBudgetVault.setWithdrawTo, (address(0xBAD))),
+            abi.encodeCall(AgentBudgetVault.unpause, ())
+        ];
+        for (uint256 i; i < banned.length; i++) {
+            bytes[] memory a = new bytes[](1);
+            a[0] = banned[i];
+            vm.prank(owner);
+            vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.NotASetupAction.selector, bytes4(banned[i])));
+            factory.createVaultWithSetup(keyHash, withdrawTo, address(0), a);
+        }
+        bytes[] memory w = new bytes[](1);
+        w[0] = abi.encodeCall(AgentBudgetVault.withdraw, (address(1), 1));
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(AgentBudgetVault.NotASetupAction.selector, AgentBudgetVault.withdraw.selector));
+        factory.createVaultWithSetup(keyHash, withdrawTo, address(0), w);
+        assertEq(factory.vaultOf(owner), address(0), "nothing was created");
+    }
+
+    function test_badSetupCreatesNothing() public {
+        bytes[] memory a = new bytes[](1);
+        a[0] = abi.encodeCall(AgentBudgetVault.setTokenLimit, (address(0xA6E47), address(1), 200e6, 100e6));
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.BadLimits.selector);
+        factory.createVaultWithSetup(keyHash, withdrawTo, address(0), a);
+        assertEq(factory.vaultOf(owner), address(0), "nothing was created");
+    }
+
+    function test_setupRunsOnceAndOnlyFromTheFactory() public {
+        vm.prank(owner);
+        AgentBudgetVault vault = AgentBudgetVault(factory.createVault(keyHash, withdrawTo, address(0)));
+        assertTrue(vault.initialSetupDone(), "plain createVault closes the setup too");
+        bytes[] memory a = _firstBudget(address(0xA6E47), address(1), address(0xA1));
+        vm.prank(owner);
+        vm.expectRevert(AgentBudgetVault.NotFactory.selector);
+        vault.initialSetup(a);
+
+        // A vault this test deploys itself has this test as its factory: a second call is refused.
+        AgentBudgetVault direct = new AgentBudgetVault(owner, keyHash, factory.verifier(), withdrawTo, address(0));
+        direct.initialSetup(new bytes[](0));
+        vm.expectRevert(AgentBudgetVault.SetupClosed.selector);
+        direct.initialSetup(a);
+    }
+
+    function test_changesAfterSetupStillWait48Hours() public {
+        MockPqVerifier pq = MockPqVerifier(address(factory.verifier()));
+        bytes memory key = bytes("owner key");
+        address agent = address(0xA6E47);
+        vm.prank(owner);
+        AgentBudgetVault vault = AgentBudgetVault(
+            factory.createVaultWithSetup(keccak256(key), withdrawTo, address(0), _firstBudget(agent, address(1), address(0xA1)))
+        );
+        bytes memory raise = abi.encodeCall(AgentBudgetVault.setTokenLimit, (agent, address(1), 60e6, 200e6));
+        bytes memory sig = pq.sign(key, abi.encodePacked(vault.actionDigest(raise, 0)), vault.PQ_CONTEXT());
+        vm.prank(owner);
+        bytes32 id = vault.ownerAction(raise, key, sig);
+        assertTrue(id != bytes32(0), "raising the cap after creation is queued");
+        (, uint128 perDay) = vault.limits(agent, address(1));
+        assertEq(perDay, 100e6, "the old cap still holds");
+    }
 }

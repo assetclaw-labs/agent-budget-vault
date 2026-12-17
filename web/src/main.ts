@@ -33,6 +33,7 @@ import { NETWORKS, type Network, TEST_USD_GIFT, addressLink, localNetwork, txLin
 import {
   type VaultView,
   amount,
+  factoryVersion,
   loadVault,
   short,
   tokenInfo,
@@ -63,9 +64,11 @@ const st: {
   vaultAddr?: Address;
   createdBlock?: bigint;
   vault?: VaultView;
+  /** Each factory's VERSION, once read: 2 and up take a first budget at creation. */
+  versions: Record<string, bigint>;
   busy?: string;
   notices: Notice[];
-} = { net: nets[0], blobOk: false, notices: [] };
+} = { net: nets[0], blobOk: false, versions: {}, notices: [] };
 
 // ------------------------------------------------------------------ helpers
 
@@ -197,6 +200,29 @@ async function ownerAct(name: Parameters<typeof encodeAction>[0], args: readonly
   });
 }
 
+/** An agent's budget from a form: agent, days, token, perPayment, perDay and wallets. */
+async function readBudgetForm(f: FormData, client: ReturnType<typeof io>["client"], now: number) {
+  const agent = requireAddress(f.get("agent"), "The agent's wallet");
+  if (agent === st.conn?.account) throw new Error("The agent needs its own wallet, not the vault owner's.");
+  const token = requireAddress(f.get("token"), "The token");
+  const t = await tokenInfo(client, token, agent);
+  const perPayment = parseUnits(String(f.get("perPayment") ?? "").trim() || "0", t.decimals);
+  const perDay = parseUnits(String(f.get("perDay") ?? "").trim() || "0", t.decimals);
+  if (perPayment <= 0n || perDay <= 0n) throw new Error("Set both limits above zero.");
+  if (perPayment > perDay) throw new Error("The limit per payment can't be more than the limit per day.");
+  const days = Number(f.get("days"));
+  if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error("Give the agent between 1 and 3650 days.");
+  const wallets = [
+    ...new Set(
+      String(f.get("wallets") ?? "")
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .map((w) => requireAddress(w, `Approved wallet ${w}`)),
+    ),
+  ];
+  return { agent, token, perPayment, perDay, wallets, expiry: BigInt(now + days * 86400) };
+}
+
 // ------------------------------------------------------------------ loading
 
 async function lookUp() {
@@ -205,6 +231,7 @@ async function lookUp() {
     return;
   }
   const { client } = io();
+  if (st.versions[st.net.factory] === undefined) st.versions[st.net.factory] = await factoryVersion(client, st.net.factory);
   st.blobOk = st.key ? await checkBlob(client, st.key, st.net.chain.id) : false;
   if (!st.vaultAddr) {
     st.vaultAddr = await vaultOf(client, st.net, st.conn.account);
@@ -362,14 +389,36 @@ const actions: Record<string, [string, Handler]> = {
       const withdrawTo = f.get("withdrawTo") ? requireAddress(f.get("withdrawTo"), "The payout address") : account;
       const g = String(f.get("guardian") ?? "").trim();
       const guardian = g ? requireAddress(g, "The guardian") : ("0x0000000000000000000000000000000000000000" as Address);
-      const { request } = await client.simulateContract({
-        account,
-        address: st.net.factory,
-        abi: factoryAbi,
-        functionName: "createVault",
-        args: [vk.keyHash, withdrawTo, guardian],
-      });
-      const hash = await wallet.writeContract(request);
+      let setup: Hex[] | undefined;
+      let firstToken: Address | undefined;
+      if (String(f.get("agent") ?? "").trim()) {
+        if ((st.versions[st.net.factory] ?? 1n) < 2n)
+          throw new Error(`${st.net.name}'s vault factory is an older one that can't take a first budget. Leave the agent blank.`);
+        const now = Number((await client.getBlock()).timestamp);
+        const b = await readBudgetForm(f, client, now);
+        setup = [
+          encodeAction("setAgent", [b.agent, b.expiry]),
+          encodeAction("setTokenLimit", [b.agent, b.token, b.perPayment, b.perDay]),
+          ...b.wallets.map((w) => encodeAction("setRecipientAllowed", [w, true])),
+        ];
+        firstToken = b.token;
+      }
+      const { request } = setup
+        ? await client.simulateContract({
+            account,
+            address: st.net.factory,
+            abi: factoryAbi,
+            functionName: "createVaultWithSetup",
+            args: [vk.keyHash, withdrawTo, guardian, setup],
+          })
+        : await client.simulateContract({
+            account,
+            address: st.net.factory,
+            abi: factoryAbi,
+            functionName: "createVault",
+            args: [vk.keyHash, withdrawTo, guardian],
+          });
+      const hash = await wallet.writeContract(request as never);
       await client.waitForTransactionReceipt({ hash });
       st.vaultAddr = await vaultOf(client, st.net, account);
       st.createdBlock = undefined;
@@ -377,7 +426,14 @@ const actions: Record<string, [string, Handler]> = {
         key.backup = withAddresses(key.backup, st.net.chain.id, { vault: st.vaultAddr });
         storeBackup(key.backup);
       }
-      notice("ok", "Vault created. Save the backup file again: it now names your vault.", hash);
+      if (st.vaultAddr && firstToken) saveToken(firstToken);
+      notice(
+        "ok",
+        setup
+          ? "Vault created, and the agent's budget works now. Save the backup file again: it now names your vault."
+          : "Vault created. Save the backup file again: it now names your vault.",
+        hash,
+      );
     },
   ],
   "open-vault": [
@@ -487,20 +543,7 @@ const actions: Record<string, [string, Handler]> = {
     async (f) => {
       const vault = needVault();
       const { client } = io();
-      const agent = requireAddress(f.get("agent"), "The agent's wallet");
-      const token = requireAddress(f.get("token"), "The token");
-      const t = await tokenInfo(client, token, vault.address);
-      const perPayment = parseUnits(String(f.get("perPayment") ?? "").trim() || "0", t.decimals);
-      const perDay = parseUnits(String(f.get("perDay") ?? "").trim() || "0", t.decimals);
-      if (perPayment <= 0n || perDay <= 0n) throw new Error("Set both limits above zero.");
-      if (perPayment > perDay) throw new Error("The limit per payment can't be more than the limit per day.");
-      const days = Number(f.get("days"));
-      if (!Number.isInteger(days) || days < 1 || days > 3650) throw new Error("Give the agent between 1 and 3650 days.");
-      const wallets = String(f.get("wallets") ?? "")
-        .split(/[\s,]+/)
-        .filter(Boolean)
-        .map((w) => requireAddress(w, `Approved wallet ${w}`));
-      const expiry = BigInt(vault.now + days * 86400);
+      const { agent, token, perPayment, perDay, wallets, expiry } = await readBudgetForm(f, client, vault.now);
 
       const steps: { what: string; name: Parameters<typeof encodeAction>[0]; args: readonly unknown[] }[] = [];
       const existing = vault.agents.find((a) => a.address === agent);
@@ -840,6 +883,18 @@ function setupCard() {
     <form data-action="create-vault">
       <label>Where withdrawals go (blank: this wallet)</label><input name="withdrawTo" placeholder="0x…" autocomplete="off" />
       <label>Guardian (optional): a second wallet that can pause and cancel, never spend</label><input name="guardian" placeholder="0x…" autocomplete="off" />
+      ${
+        (st.versions[st.net.factory] ?? 1n) >= 2n
+          ? `<details><summary>Give an agent its first budget now (optional)</summary>
+      <p class="muted">It works as soon as the vault is created, because the vault is still empty then. Any later change that gives an agent more waits 48 hours.</p>
+      <label>Agent's wallet</label><input name="agent" placeholder="0x…" autocomplete="off" />
+      <label>Days the agent may spend</label><input name="days" inputmode="numeric" value="30" />
+      <label>Token it spends</label><input name="token" placeholder="0x…" autocomplete="off"${st.net.testToken ? ` value="${esc(st.net.testToken)}"` : ""} />
+      <div class="row"><div><label>Most per payment</label><input name="perPayment" inputmode="decimal" /></div>
+      <div><label>Most per day</label><input name="perDay" inputmode="decimal" /></div></div>
+      <label>Wallets it may pay (one per line)</label><textarea name="wallets" placeholder="0x…"></textarea></details>`
+          : ""
+      }
       ${why ? `<p class="warn">${esc(why)}</p>` : ""}
       <button type="submit" class="primary"${ready && !st.busy ? "" : " disabled"}>Create vault</button>
     </form>

@@ -295,6 +295,7 @@ describe("deploy check", () => {
       pq: { publicKey: PK, keyHash: keccak256(PK), sign: mockSign },
     });
     assert.equal(r.brokenSignatureRejected, true);
+    assert.equal(r.firstBudgetAtOnce, true);
     assert.ok(r.ownerActionGas > 0n);
     const n = await client.readContract({ address: r.demoVault, abi: vaultAbi, functionName: "nonce" });
     assert.equal(n, 1n, "one owner action used the nonce");

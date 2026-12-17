@@ -103,12 +103,28 @@ export const vaultAbi = [
   {
     "inputs": [
       {
+        "internalType": "bytes4",
+        "name": "selector",
+        "type": "bytes4"
+      }
+    ],
+    "name": "NotASetupAction",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
         "internalType": "address",
         "name": "agent",
         "type": "address"
       }
     ],
     "name": "NotAnAgent",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "NotFactory",
     "type": "error"
   },
   {
@@ -199,6 +215,11 @@ export const vaultAbi = [
       }
     ],
     "name": "SafeERC20FailedOperation",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "SetupClosed",
     "type": "error"
   },
   {
@@ -486,6 +507,19 @@ export const vaultAbi = [
       }
     ],
     "name": "GuardianSet",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": false,
+        "internalType": "uint256",
+        "name": "actions",
+        "type": "uint256"
+      }
+    ],
+    "name": "InitialSetup",
     "type": "event"
   },
   {
@@ -1013,6 +1047,19 @@ export const vaultAbi = [
   },
   {
     "inputs": [],
+    "name": "factory",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
     "name": "finishRecovery",
     "outputs": [],
     "stateMutability": "nonpayable",
@@ -1026,6 +1073,32 @@ export const vaultAbi = [
         "internalType": "address",
         "name": "",
         "type": "address"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes[]",
+        "name": "actions",
+        "type": "bytes[]"
+      }
+    ],
+    "name": "initialSetup",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "initialSetupDone",
+    "outputs": [
+      {
+        "internalType": "bool",
+        "name": "",
+        "type": "bool"
       }
     ],
     "stateMutability": "view",
@@ -1577,6 +1650,19 @@ export const factoryAbi = [
     "type": "event"
   },
   {
+    "inputs": [],
+    "name": "VERSION",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [
       {
         "internalType": "bytes32",
@@ -1595,6 +1681,40 @@ export const factoryAbi = [
       }
     ],
     "name": "createVault",
+    "outputs": [
+      {
+        "internalType": "address",
+        "name": "vault",
+        "type": "address"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "pqKeyHash",
+        "type": "bytes32"
+      },
+      {
+        "internalType": "address",
+        "name": "withdrawTo",
+        "type": "address"
+      },
+      {
+        "internalType": "address",
+        "name": "guardian",
+        "type": "address"
+      },
+      {
+        "internalType": "bytes[]",
+        "name": "setup",
+        "type": "bytes[]"
+      }
+    ],
+    "name": "createVaultWithSetup",
     "outputs": [
       {
         "internalType": "address",

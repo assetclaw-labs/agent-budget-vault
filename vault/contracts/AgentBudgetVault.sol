@@ -18,6 +18,10 @@ import {IPqVerifier} from "./IPqVerifier.sol";
 /// that loosen limits wait 48 hours, and the owner or the guardian can cancel them
 /// in that time. If one key is lost, the other can replace it after 14 days, and
 /// either key or the guardian can cancel that.
+///
+/// The one exception to the wait is the first budget: the factory can apply agents,
+/// limits and approved wallets in the same transaction that creates the vault, while it
+/// is still empty. After that transaction, every loosening change waits 48 hours.
 /// @dev Unaudited. Do not deposit real funds.
 contract AgentBudgetVault is ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -69,6 +73,9 @@ contract AgentBudgetVault is ReentrancyGuard {
     bytes32 public constant OP_CANCEL_RECOVERY = keccak256("CANCEL_RECOVERY");
 
     IPqVerifier public immutable verifier;
+    /// @notice The contract that created this vault. Only it can apply the first budget,
+    /// and only in the transaction that creates the vault.
+    address public immutable factory;
 
     address public owner;
     /// @notice keccak256 of the owner's 1312-byte ML-DSA-44 public key.
@@ -84,6 +91,8 @@ contract AgentBudgetVault is ReentrancyGuard {
     /// on-chain: AssetClaw's server checks private payouts against it, and every private
     /// payout's reference is emitted so the owner can audit it.
     bytes32 public privateRecipientsRoot;
+    /// @notice True once the first budget was applied, or can no longer be.
+    bool public initialSetupDone;
 
     mapping(address agent => Agent) public agents;
     mapping(address agent => mapping(address token => TokenLimit)) public limits;
@@ -116,6 +125,7 @@ contract AgentBudgetVault is ReentrancyGuard {
     event RecoveryStarted(RecoveryKind kind, bytes32 value, uint64 eta);
     event RecoveryCancelled(address indexed by);
     event RecoveryFinished(RecoveryKind kind, bytes32 value);
+    event InitialSetup(uint256 actions);
 
     error NotOwner();
     error NotSelf();
@@ -144,6 +154,9 @@ contract AgentBudgetVault is ReentrancyGuard {
     error GuardianCannotCancel();
     error RecoveryPending();
     error NoRecovery();
+    error NotFactory();
+    error SetupClosed();
+    error NotASetupAction(bytes4 selector);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -166,6 +179,7 @@ contract AgentBudgetVault is ReentrancyGuard {
         owner = owner_;
         pqKeyHash = pqKeyHash_;
         verifier = verifier_;
+        factory = msg.sender;
         withdrawTo = withdrawTo_;
         guardian = guardian_;
         emit OwnerSet(owner_);
@@ -283,6 +297,29 @@ contract AgentBudgetVault is ReentrancyGuard {
         }
         delete queued[id];
         emit ActionCancelled(id, msg.sender);
+    }
+
+    /// @notice The first budget, applied at once by the factory in the transaction that
+    /// creates the vault. `actions` are encoded calls to setAgent, setTokenLimit,
+    /// setCallAllowed, setRecipientAllowed or setPrivateRecipientsRoot, nothing else.
+    /// @dev No post-quantum signature: the creator picks the key in the same call, so a
+    /// signature would prove nothing more. The vault holds no money yet, and it can be
+    /// called once only, so a stolen wallet or key can never use this on a live vault.
+    function initialSetup(bytes[] calldata actions) external nonReentrant {
+        if (msg.sender != factory) revert NotFactory();
+        if (initialSetupDone) revert SetupClosed();
+        initialSetupDone = true;
+        for (uint256 i; i < actions.length; ++i) {
+            bytes calldata action = actions[i];
+            if (action.length < 4) revert NotASetupAction(bytes4(0));
+            bytes4 s = bytes4(action[:4]);
+            if (
+                s != this.setAgent.selector && s != this.setTokenLimit.selector && s != this.setCallAllowed.selector
+                    && s != this.setRecipientAllowed.selector && s != this.setPrivateRecipientsRoot.selector
+            ) revert NotASetupAction(s);
+            _run(action);
+        }
+        emit InitialSetup(actions.length);
     }
 
     // ------------------------------------------------------------------

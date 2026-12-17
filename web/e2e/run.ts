@@ -27,7 +27,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { hardhat } from "viem/chains";
-import { vaultAbi } from "../../agent/src/abi.ts";
+import { factoryAbi, vaultAbi } from "../../agent/src/abi.ts";
 import { deployEvmVerifier } from "../../agent/src/pqblob.ts";
 import type { Agent } from "../../agent/src/vault.ts";
 
@@ -46,6 +46,7 @@ const GUARDIAN = getAddress("0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc");
 const AGENT = getAddress("0x90f79bf6eb2c4f870365e785982e1f101e93b906");
 const PAYEE = getAddress("0x15d34aaf54267db7d7c367839aaf71a00a2c6a65");
 const NEW_OWNER = getAddress("0x9965507d1a55bcc2695c58ba16fb37d819b0a4dc");
+const THIRD_OWNER = getAddress("0x976ea74026e726554db657fa54763abd0c3a0aa9");
 
 const children: ChildProcess[] = [];
 function start(cmd: string, args: string[], cwd: string) {
@@ -135,7 +136,8 @@ async function done(page: Page, text: string) {
 }
 
 async function openDetails(page: Page, summary: string) {
-  await page.locator("summary").filter({ hasText: new RegExp(`^${summary.replace(/[?]/g, "\\?")}$`) }).click();
+  const pattern = summary.replace(/[.*+?^$()|[\]\\{}]/g, "\\$&");
+  await page.locator("summary").filter({ hasText: new RegExp(`^${pattern}$`) }).click();
 }
 
 async function shot(page: Page, name: string) {
@@ -348,6 +350,52 @@ async function main() {
     assert.equal(await client.readContract({ address: vault, abi: vaultAbi, functionName: "owner" }), NEW_OWNER);
     await shot(p2, "5-new-owner");
     step("finishes after 14 days; the new wallet owns the vault");
+
+    // ---------------------------------------------------------------- a vault with its first budget
+    const phone3 = await walletContext(browser, THIRD_OWNER);
+    const p3 = phone3.page;
+    await p3.goto(url);
+    await p3.getByRole("button", { name: "Connect wallet" }).click();
+    await p3.locator('form[data-action="new-key"] input[name="password"]').fill(PW);
+    await p3.locator('form[data-action="new-key"] input[name="password2"]').fill(PW);
+    await p3.getByRole("button", { name: "Make key" }).click();
+    await done(p3, "Key made");
+    await p3.getByRole("button", { name: "Put key on Local test chain" }).click();
+    await done(p3, "Your key is on Local test chain");
+    await Promise.all([p3.waitForEvent("download"), p3.getByRole("button", { name: "Download backup file" }).click()]);
+    await done(p3, "Backup file saved");
+    await openDetails(p3, "Give an agent its first budget now (optional)");
+    const c = p3.locator('form[data-action="create-vault"]');
+    assert.equal(await c.locator('input[name="token"]').inputValue(), token, "test tUSD is filled in");
+    await c.locator('input[name="agent"]').fill(AGENT);
+    await c.locator('input[name="perPayment"]').fill("4");
+    await c.locator('input[name="perDay"]').fill("12");
+    await c.locator('textarea[name="wallets"]').fill(PAYEE);
+    await p3.getByRole("button", { name: "Create vault" }).click();
+    await done(p3, "the agent's budget works now");
+    await p3.getByText("Can spend").waitFor();
+    await p3.getByText("12 tUSD left today").waitFor();
+    assert.equal(await p3.locator("section", { hasText: "Changes waiting" }).count(), 0, "nothing waits");
+    const vault3 = getAddress(
+      await client.readContract({ address: factory, abi: factoryAbi, functionName: "vaultOf", args: [THIRD_OWNER] }),
+    );
+    step("creates a vault with the agent's first budget; it can spend at once");
+
+    await client.waitForTransactionReceipt({
+      hash: await deployer.writeContract({ address: token, abi: usd.abi, functionName: "mint", args: [vault3, 50_000_000n] } as never),
+    });
+    const paid = await client.simulateContract({
+      account: agent.account,
+      address: vault3,
+      abi: vaultAbi,
+      functionName: "pay",
+      args: [token, PAYEE, 4_000_000n],
+    });
+    await client.waitForTransactionReceipt({ hash: await agent.writeContract(paid.request) });
+    await refresh(p3);
+    await p3.getByText("8 tUSD left today").waitFor();
+    await shot(p3, "6-first-budget");
+    step("the agent pays from the new vault in the same hour it was created");
 
     console.log(`\n${steps.length} steps passed`);
   } finally {
