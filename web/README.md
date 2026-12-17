@@ -32,6 +32,9 @@ on chain before using it. Factory addresses come from [deployments/](../deployme
 can't point the page at another factory. The page reuses the tested owner tools in
 [agent/src](../agent/src/) for the ABI, owner actions and the blob.
 
+It's published at https://assetclaw-labs.github.io/agent-budget-vault/ by
+[pages.yml](../.github/workflows/pages.yml) whenever the page changes on main.
+
 On a phone, open the page in a wallet app's built-in browser, such as the Browser tab in
 MetaMask, so the page can reach the wallet.
 

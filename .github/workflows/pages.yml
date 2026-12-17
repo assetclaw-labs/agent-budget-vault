@@ -1,0 +1,68 @@
+# Publishes the Agent budget page (web/) to GitHub Pages:
+# https://assetclaw-labs.github.io/agent-budget-vault/
+#
+# Runs when the page, the agent code it uses or the deployment addresses change on main, and
+# from the Actions tab ("Run workflow"). It needs Pages switched on once, with the source set to
+# "GitHub Actions" (Settings > Pages). It uses no secrets and sends no transactions; the page
+# works on test networks only. CI (ci.yml) tests the page on every push.
+
+name: Publish page
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - web/**
+      - agent/src/**
+      - deployments/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            agent/package-lock.json
+            web/package-lock.json
+
+      - uses: actions/configure-pages@v5
+
+      - name: Build the page
+        run: |
+          (cd agent && npm ci)
+          cd web
+          npm ci
+          npm run build
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
