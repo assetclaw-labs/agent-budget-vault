@@ -1,0 +1,23 @@
+{
+  "network": "Robinhood Chain",
+  "chainId": 4663,
+  "verifier": "0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE",
+  "keccakHelper": "0x3A506A53BC4Af9A2efB8eE54C24C544769a0D609",
+  "mlDsa44Verifier": "0x995Fc75f23acB843C72624164575e69444bF4ca8",
+  "demoOwnerKeyBlob": "0x1CA5f8B2e41D79F210ee373e646ADCDBD448797E",
+  "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
+  "factoryVersion": 3,
+  "launchCapDollars": "500",
+  "launchTokens": [
+    "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"
+  ],
+  "launchTokenNames": {
+    "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168": "USDG"
+  },
+  "demoVault": "0x42AD5179523bD7e95951aa031be9c4D07dF7FDf4",
+  "ownerActionTx": "0x92a2adbe0d20f5e0ce2c8c2ea1bb5c288ed5a198f946fe3272d2c5193d834166",
+  "ownerActionGas": "1332281",
+  "deployedAt": "2026-12-17",
+  "deployedBy": "Deploy to mainnet workflow, run 2, commit 88d178f",
+  "note": "Real network. Copied from the run's log. The factory has AssetClaw's $500 launch cap: agents can spend only while a vault holds at most $500 of the launch tokens. It has no admin key, and the deploy wallet has no power over it. Not yet reviewed by an outside auditor."
+}

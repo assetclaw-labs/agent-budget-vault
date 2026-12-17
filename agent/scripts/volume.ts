@@ -1,8 +1,9 @@
-// Volume report: what agents spent through the vaults on each test network, per token and UTC
+// Volume report: what agents spent through the vaults on each network, per token and UTC
 // day, read from the vaults' own events (see src/volume.ts). Reads only; needs no key. Run by
 // .github/workflows/volume.yml.
 //
-//   NETWORKS   optional; comma-separated. Default: the Arbitrum chains with a file in deployments/.
+//   NETWORKS   optional; comma-separated. Default: the Arbitrum chains (test and real) with a file in
+//              deployments/. Real networks are only read here; nothing is sent.
 //              BNB Smart Chain testnet's public RPC refuses log reads, so it is left out unless named.
 //   OUT_DIR    optional; where to write volume-<network>.json (default: volume/)
 //   RPC_URL    optional, with one network only; defaults to the network's public RPC
@@ -12,11 +13,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { type Address, type Hex, type PublicClient, createPublicClient, getAddress, http } from "viem";
 import { type VolumeReport, findStartBlock, readVolume } from "../src/volume.ts";
-import { NETWORKS } from "./networks.ts";
+import { MAINNETS, NETWORKS } from "./networks.ts";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const outDir = path.resolve(process.env.OUT_DIR || path.join(root, "volume"));
-const DEFAULT_NETWORKS = "arbitrum-sepolia,robinhood-testnet";
+const DEFAULT_NETWORKS = "arbitrum-sepolia,robinhood-testnet,arbitrum-one,robinhood";
 const wanted = (process.env.NETWORKS?.trim() || DEFAULT_NETWORKS)
   .split(",")
   .map((s) => s.trim())
@@ -26,7 +27,7 @@ const summary: string[] = ["## Agent volume\n"];
 let failed = 0;
 
 for (const id of wanted) {
-  const net = NETWORKS[id];
+  const net = NETWORKS[id] ?? MAINNETS[id];
   if (!net) {
     console.error(`::error::Unknown network ${id}.`);
     failed++;

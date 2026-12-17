@@ -1,5 +1,5 @@
-# Volume report: what AI agents spent through the vaults on each test network, per token and
-# UTC day, read from the vaults' own events. Reads only: it needs no secret and sends nothing.
+# Volume report: what AI agents spent through the vaults on each network (test and real), per
+# token and UTC day, read from the vaults' own events. Reads only: it needs no secret and sends nothing.
 #
 # Runs every day at 06:00 UTC, when the volume code changes, and when someone taps "Run workflow".
 # The totals are on the run's summary page, and the rows (one per payment, with its transaction)
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       networks:
-        description: "Networks, comma-separated. Leave empty for Arbitrum Sepolia and Robinhood Chain testnet."
+        description: "Networks, comma-separated. Leave empty for Arbitrum Sepolia, Robinhood Chain testnet, Arbitrum One and Robinhood Chain."
         required: false
         default: ""
   push:
