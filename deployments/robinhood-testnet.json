@@ -4,14 +4,24 @@
   "verifier": "0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE",
   "keccakHelper": "0x3A506A53BC4Af9A2efB8eE54C24C544769a0D609",
   "mlDsa44Verifier": "0x995Fc75f23acB843C72624164575e69444bF4ca8",
-  "demoOwnerKeyBlob": "0x1CA5f8B2e41D79F210ee373e646ADCDBD448797E",
-  "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
-  "demoVault": "0x7b7F6a19aa49962938D48F20bEC3e67c8dF0597E",
-  "ownerActionTx": "0xd912d3843e163e34381819cc7bf6091e7bfccfca47d576173bbcaf5682785af7",
-  "ownerActionGas": "1330447",
-  "deployedAt": "2026-12-16",
-  "deployedBy": "Deploy to Robinhood Chain testnet workflow, run 1, commit 86ebc97",
-  "note": "Copied from the run's log. Same deployer wallet and nonces as Arbitrum Sepolia, so the first contracts share addresses.",
+  "demoOwnerKeyBlob": "0xA98387614A25F42Cb5C296F0EB0D1B03577E68a3",
+  "factory": "0x25BB3532FbA14B1733a21aD6e64F22fc3BB1B03F",
+  "factoryVersion": 2,
+  "demoVault": "0x42F878FD79a5e49113d28AAcCE5a1560254ae7FC",
+  "ownerActionTx": "0x91eb39c111bf9d1035b607fec18dcf9798b8b78ffdef98fd2100a3465af9fda4",
+  "ownerActionGas": "1330407",
+  "deployedAt": "2026-12-17",
+  "deployedBy": "Deploy to Robinhood Chain testnet workflow, run 2, commit 7a3c721",
+  "note": "Copied from the run's log. Same verifier as before (reused with verifier_address); this factory's vaults can take a first budget at creation.",
   "fromBlock": 165828922,
-  "fromBlockNote": "Block of the factory's first VaultCreated event (the demo vault), found by the Volume report run on Dec 16, 2026."
+  "fromBlockNote": "The old factory's first vault, a day before this factory existed, so no vault of this factory is older. Safe to replace with the exact block later.",
+  "previousFactory": {
+    "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
+    "demoVault": "0x7b7F6a19aa49962938D48F20bEC3e67c8dF0597E",
+    "demoOwnerKeyBlob": "0x1CA5f8B2e41D79F210ee373e646ADCDBD448797E",
+    "ownerActionTx": "0xd912d3843e163e34381819cc7bf6091e7bfccfca47d576173bbcaf5682785af7",
+    "deployedBy": "Deploy to Robinhood Chain testnet workflow, run 1, commit 86ebc97",
+    "fromBlock": 165828922,
+    "note": "Version 1 factory, replaced on Dec 17, 2026. Its vaults still work on chain, but the page, Agent run and Volume report no longer read it."
+  }
 }

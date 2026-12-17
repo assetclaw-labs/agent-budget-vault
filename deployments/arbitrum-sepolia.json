@@ -4,12 +4,23 @@
   "verifier": "0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE",
   "keccakHelper": "0x3A506A53BC4Af9A2efB8eE54C24C544769a0D609",
   "mlDsa44Verifier": "0x995Fc75f23acB843C72624164575e69444bF4ca8",
-  "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
-  "demoVault": "0xaD1849694C385c4193eBe310f3fCA14038Af0B8A",
-  "ownerActionTx": "0x5c4a15e9132e0abd62fa9ee1fa8140bb454afcd2b1f1b106269b02f037ba6181",
-  "ownerActionGas": "1451996",
-  "deployedAt": "2026-12-16T19:08:37.442Z",
-  "deployedBy": "Deploy to Arbitrum Sepolia workflow, run 4, commit 9a95e2e",
+  "demoOwnerKeyBlob": "0xA98387614A25F42Cb5C296F0EB0D1B03577E68a3",
+  "factory": "0x25BB3532FbA14B1733a21aD6e64F22fc3BB1B03F",
+  "factoryVersion": 2,
+  "demoVault": "0x8a156a4ab5b496c7E18FA25dAF7E62631FA4d693",
+  "ownerActionTx": "0x16450efdba9bcba6e18aa8119c398d089aa450a4de1e620b26fbcd4e37f87e83",
+  "ownerActionGas": "1331902",
+  "deployedAt": "2026-12-17",
+  "deployedBy": "Deploy to Arbitrum Sepolia workflow, run 5, commit 7a3c721",
+  "note": "Copied from the run's log. Same verifier as before (reused with verifier_address); this factory's vaults can take a first budget at creation.",
   "fromBlock": 338236793,
-  "fromBlockNote": "Block of the factory's first VaultCreated event (the demo vault), found by the Volume report run on Dec 16, 2026."
+  "fromBlockNote": "The old factory's first vault, a day before this factory existed, so no vault of this factory is older. Safe to replace with the exact block later.",
+  "previousFactory": {
+    "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
+    "demoVault": "0xaD1849694C385c4193eBe310f3fCA14038Af0B8A",
+    "ownerActionTx": "0x5c4a15e9132e0abd62fa9ee1fa8140bb454afcd2b1f1b106269b02f037ba6181",
+    "deployedBy": "Deploy to Arbitrum Sepolia workflow, run 4, commit 9a95e2e",
+    "fromBlock": 338236793,
+    "note": "Version 1 factory, replaced on Dec 17, 2026. Its vaults still work on chain, but the page, Agent run and Volume report no longer read it."
+  }
 }

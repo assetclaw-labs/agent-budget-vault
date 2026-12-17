@@ -4,12 +4,21 @@
   "verifier": "0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE",
   "keccakHelper": "0x3A506A53BC4Af9A2efB8eE54C24C544769a0D609",
   "mlDsa44Verifier": "0x995Fc75f23acB843C72624164575e69444bF4ca8",
-  "demoOwnerKeyBlob": "0x1CA5f8B2e41D79F210ee373e646ADCDBD448797E",
-  "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
-  "demoVault": "0x2499D3eb3dDC09eDD0D895CBcA26756EF6Fa7485",
-  "ownerActionTx": "0x971e7c9d6cef3d6d6e29b29011af44266ca83100225c1fc7ff91fb328c9779aa",
-  "ownerActionGas": "1331023",
-  "deployedAt": "2026-12-16",
-  "deployedBy": "Deploy to BNB Chain testnet workflow, run 2, commit f2e33a2",
-  "note": "Copied from the run's summary page. Same deployer wallet and nonces as Arbitrum Sepolia, so the first contracts share addresses."
+  "demoOwnerKeyBlob": "0xA98387614A25F42Cb5C296F0EB0D1B03577E68a3",
+  "factory": "0x25BB3532FbA14B1733a21aD6e64F22fc3BB1B03F",
+  "factoryVersion": 2,
+  "demoVault": "0xF593DA8DDC851C442E3b411F0128011be5865B11",
+  "ownerActionTx": "0xc977509266fe0b94ea80300e1b5465e5ba2d5a9e40cb7abfbfb9f68893192bc8",
+  "ownerActionGas": "1328980",
+  "deployedAt": "2026-12-17",
+  "deployedBy": "Deploy to BNB Chain testnet workflow, run 3, commit 7a3c721",
+  "note": "Copied from the run's log. Same verifier as before (reused with verifier_address); this factory's vaults can take a first budget at creation.",
+  "previousFactory": {
+    "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
+    "demoVault": "0x2499D3eb3dDC09eDD0D895CBcA26756EF6Fa7485",
+    "demoOwnerKeyBlob": "0x1CA5f8B2e41D79F210ee373e646ADCDBD448797E",
+    "ownerActionTx": "0x971e7c9d6cef3d6d6e29b29011af44266ca83100225c1fc7ff91fb328c9779aa",
+    "deployedBy": "Deploy to BNB Chain testnet workflow, run 2, commit f2e33a2",
+    "note": "Version 1 factory, replaced on Dec 17, 2026. Its vaults still work on chain, but the page, Agent run and Volume report no longer read it."
+  }
 }
