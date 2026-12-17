@@ -15,6 +15,10 @@ What it does:
 - **Vault.** Creates the vault only after the backup is saved. A payout address and a guardian
   are optional. On a factory with `VERSION` 2, "Give an agent its first budget now" sets the
   agent, its limits and its wallets in the same transaction, so the agent can spend at once. The vault's address also goes into the backup, for recovery after a lost wallet.
+- **Launch cap.** On a factory with `VERSION` 3 and a launch cap, the page says so before you
+  create a vault, shows how much of the cap the vault holds, warns when it's over (agents can't
+  spend until you withdraw the extra), refuses an "Add money" that would go over or use a token the
+  cap doesn't count, and only offers budgets in the cap's stablecoins.
 - **Agents.** Gives an agent a budget: how many days, the token, the most per payment and per
   day, and the wallets it may pay. Each change is a wallet transaction carrying a post-quantum
   signature. New agents, higher limits and new wallets wait 48 hours, and then anyone can run
@@ -65,7 +69,9 @@ For a local chain, deploy the stack to `hardhat node` and open the page from loc
 - `test/flow.test.ts`: the functions the page calls, on Hardhat's in-process chain with the real
   verifier. Covers key, blob, vault, a budget queued and run after 48 hours, a payment, pause by
   the guardian, unpause, a wallet recovery that is cancelled with the key, then started
-  again and finished, and a second vault created with its first budget that pays at once.
+  again and finished, a second vault created with its first budget that pays at once, and a vault
+  from a capped factory whose agent stops once the vault holds more than the cap.
+- `test/launch.test.ts`: what "Add money" says on a capped vault.
 - `e2e/run.ts`: the built page in Chromium, with a stand-in wallet that forwards to
   `hardhat node`. It goes through the same story by tapping the page, including the test tUSD
   button and opening the backup file on a second "phone" and finishing the wallet recovery

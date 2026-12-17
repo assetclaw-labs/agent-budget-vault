@@ -18,13 +18,14 @@ import {
   custom,
   getAddress,
   hexToBytes,
+  zeroAddress,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { hardhat } from "viem/chains";
 import { factoryAbi, vaultAbi } from "../../agent/src/abi.ts";
 import { encodeAction, executeQueued, ownerAction } from "../../agent/src/owner.ts";
 import { deployEvmVerifier } from "../../agent/src/pqblob.ts";
-import { type Agent, pay } from "../../agent/src/vault.ts";
+import { type Agent, VaultRuleError, pay } from "../../agent/src/vault.ts";
 import { decryptSeed, encryptSeed, withAddresses } from "../src/lib/backup.ts";
 import {
   type SessionKey,
@@ -37,7 +38,7 @@ import {
   signWalletRecovery,
   vaultKeyOn,
 } from "../src/lib/key.ts";
-import { factoryVersion, getLogsSafe, loadVault, vaultCreatedBlock, vaultOf } from "../src/lib/vault.ts";
+import { factoryLaunch, factoryVersion, getLogsSafe, loadVault, vaultCreatedBlock, vaultOf } from "../src/lib/vault.ts";
 
 const vaultDir = fileURLToPath(new URL("../../vault/", import.meta.url));
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -122,6 +123,8 @@ before(async () => {
   };
   const factory = await deploy(artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json"), [
     verifier,
+    0n,
+    [],
   ]);
   token = await deploy(artifact("contracts/demo/TestUsd.sol/TestUsd.json"), []);
   net = { factory, fromBlock: 0n };
@@ -265,7 +268,7 @@ describe("the page's owner flow", () => {
   });
 
   it("creates a vault with its first budget in place, so the agent can spend at once", async () => {
-    assert.equal(await factoryVersion(client, net.factory), 2n);
+    assert.equal(await factoryVersion(client, net.factory), 3n);
     assert.equal(await factoryVersion(client, token), 1n, "a contract with no VERSION counts as an old factory");
 
     const vk = vaultKeyOn(key, hardhat.id)!;
@@ -301,6 +304,41 @@ describe("the page's owner flow", () => {
     await pay(client, w.agent, { vault: second, token, to: PAYEE, amount: 4_000_000n });
     v = await loadVault(client, second, at, [token]);
     assert.equal(v.agents[0].limits[0].available, 8_000_000n);
+  });
+
+  it("with a launch cap, shows the cap and stops agents while the vault holds more", async () => {
+    const verifier = await client.readContract({ address: net.factory, abi: factoryAbi, functionName: "verifier" });
+    const f = artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json");
+    const fh = await w.deployer.deployContract({ abi: f.abi, bytecode: f.bytecode, args: [verifier, 100n * 10n ** 18n, [token]] } as never);
+    const capped = getAddress((await client.waitForTransactionReceipt({ hash: fh })).contractAddress as Address);
+    assert.deepEqual(await factoryLaunch(client, capped, 3n), { cap: 100n * 10n ** 18n, tokens: [token] });
+    assert.deepEqual(await factoryLaunch(client, capped, 2n), { cap: 0n, tokens: [] }, "older factories have no cap");
+
+    const vk = vaultKeyOn(key, hardhat.id)!;
+    const expiry = BigInt(Number((await client.getBlock()).timestamp) + 30 * 86400);
+    const setup = [
+      encodeAction("setAgent", [w.agent.account.address, expiry]),
+      encodeAction("setTokenLimit", [w.agent.account.address, token, 4_000_000n, 12_000_000n]),
+      encodeAction("setRecipientAllowed", [PAYEE, true]),
+    ];
+    await send(w.owner, capped, "createVaultWithSetup", [vk.keyHash, w.owner.account.address, zeroAddress, setup], factoryAbi);
+    const cv = (await vaultOf(client, { factory: capped, fromBlock: 0n } as never, w.owner.account.address))!;
+    const at = (await vaultCreatedBlock(client, { factory: capped, fromBlock: 0n } as never, cv))!;
+
+    const tusd = artifact("contracts/demo/TestUsd.sol/TestUsd.json").abi;
+    await send(w.deployer, token, "mint", [cv, 100_000_000n], tusd);
+    let v = await loadVault(client, cv, at, []);
+    assert.deepEqual(v.launch, { cap: 100n * 10n ** 18n, tokens: [token], held: 100n * 10n ** 18n });
+    assert.ok(v.tokens[token], "the launch stablecoin shows even when not asked for");
+    await pay(client, w.agent, { vault: cv, token, to: PAYEE, amount: 4_000_000n });
+
+    await send(w.deployer, token, "mint", [cv, 10_000_000n], tusd);
+    v = await loadVault(client, cv, at, []);
+    assert.equal(v.launch?.held, 106n * 10n ** 18n);
+    await assert.rejects(
+      pay(client, w.agent, { vault: cv, token, to: PAYEE, amount: 4_000_000n }),
+      (e: unknown) => e instanceof VaultRuleError && e.rule === "launchCap",
+    );
   });
 });
 

@@ -34,7 +34,10 @@ import {
   type VaultView,
   agentNeedsSet,
   amount,
+  dollars,
+  factoryLaunch,
   factoryVersion,
+  launchDepositProblem,
   loadVault,
   short,
   tokenInfo,
@@ -68,9 +71,11 @@ const st: {
   vault?: VaultView;
   /** Each factory's VERSION, once read: 2 and up take a first budget at creation. */
   versions: Record<string, bigint>;
+  /** Each factory's launch cap (dollars, 18 decimals; 0 for none) and stablecoins, once read. */
+  launches: Record<string, { cap: bigint; tokens: Address[] }>;
   busy?: string;
   notices: Notice[];
-} = { net: nets[0], blobOk: false, versions: {}, notices: [] };
+} = { net: nets[0], blobOk: false, versions: {}, launches: {}, notices: [] };
 
 // ------------------------------------------------------------------ helpers
 
@@ -112,6 +117,9 @@ const ERRORS: Record<string, string> = {
   NoRecovery: "No recovery is waiting.",
   RecoveryPending: "A recovery is already waiting.",
   VaultExists: "This wallet already has a vault on this network.",
+  OverLaunchCap:
+    "The vault holds more than its launch cap, so agents can't spend. Withdraw the extra and they can spend again.",
+  NotALaunchToken: "While the launch cap applies, agents can only use the vault's launch stablecoins.",
   Paused: "The vault is paused.",
 };
 
@@ -201,6 +209,12 @@ async function readBudgetForm(f: FormData, client: ReturnType<typeof io>["client
   const agent = requireAddress(f.get("agent"), "The agent's wallet");
   if (agent === st.conn?.account) throw new Error("The agent needs its own wallet, not the vault owner's.");
   const token = requireAddress(f.get("token"), "The token");
+  const launch = st.vault?.launch ?? st.launches[st.net.factory];
+  if (launch && launch.cap > 0n && !launch.tokens.includes(token)) {
+    throw new Error(
+      `While the launch cap applies, agents can only use ${launch.tokens.map((x) => st.vault?.tokens[x]?.symbol ?? short(x)).join(", ")}.`,
+    );
+  }
   const t = await tokenInfo(client, token, agent);
   const perPayment = parseUnits(String(f.get("perPayment") ?? "").trim() || "0", t.decimals);
   const perDay = parseUnits(String(f.get("perDay") ?? "").trim() || "0", t.decimals);
@@ -228,6 +242,9 @@ async function lookUp() {
   }
   const { client } = io();
   if (st.versions[st.net.factory] === undefined) st.versions[st.net.factory] = await factoryVersion(client, st.net.factory);
+  if (st.launches[st.net.factory] === undefined) {
+    st.launches[st.net.factory] = await factoryLaunch(client, st.net.factory, st.versions[st.net.factory]);
+  }
   st.blobOk = st.key ? await checkBlob(client, st.key, st.net.chain.id) : false;
   if (!st.vaultAddr) {
     st.vaultAddr = await vaultOf(client, st.net, st.conn.account);
@@ -456,6 +473,9 @@ const actions: Record<string, [string, Handler]> = {
       const t = await tokenInfo(client, token, vault.address);
       const value = parseUnits(String(f.get("amount") ?? "").trim(), t.decimals);
       if (value <= 0n) throw new Error("Enter an amount above zero.");
+      const symbols = Object.fromEntries(Object.values(vault.tokens).map((x) => [x.address, x.symbol]));
+      const problem = launchDepositProblem(vault.launch, token, value, t.decimals, symbols);
+      if (problem) throw new Error(problem);
       const { request } = await client.simulateContract({
         account: st.conn!.account,
         address: token,
@@ -873,8 +893,14 @@ function setupCard() {
         ? "Save the backup file first."
         : "";
   const recoverVault = st.key?.backup.vaults[String(st.net.chain.id)] ?? "";
+  const fl = st.launches[st.net.factory];
+  const capNote =
+    fl && fl.cap > 0n
+      ? `<p class="muted">Vaults here have a launch cap: agents can spend only while the vault holds at most ${esc(dollars(fl.cap))}, in ${esc(fl.tokens.map(short).join(", "))}. You can always withdraw.</p>`
+      : "";
   return `<section class="card"><h2>Create your vault</h2>
     <p class="muted">The vault holds the money your agents may spend. You own it with this wallet and your post-quantum key.</p>
+    ${capNote}
     <form data-action="create-vault">
       <label>Where withdrawals go (blank: this wallet)</label><input name="withdrawTo" placeholder="0x…" autocomplete="off" />
       <label>Guardian (optional): a second wallet that can pause and cancel, never spend</label><input name="guardian" placeholder="0x…" autocomplete="off" />
@@ -931,7 +957,14 @@ function vaultCards() {
     ${st.vaultAddr && !isOwner ? btn("my-vault", "Back to my vault") : ""}</section>`;
 
   const balances = Object.values(v.tokens);
+  const launchNames = v.launch ? v.launch.tokens.map((x) => v.tokens[x]?.symbol ?? short(x)).join(", ") : "";
+  const launchNote = !v.launch
+    ? ""
+    : v.launch.held > v.launch.cap
+      ? `<p class="warn">The vault holds ${esc(dollars(v.launch.held))}, over its ${esc(dollars(v.launch.cap))} launch cap, so agents can't spend. Withdraw the extra and they can spend again.</p>`
+      : `<p class="muted">Launch cap: agents can spend while the vault holds up to ${esc(dollars(v.launch.cap))} in ${esc(launchNames)}. It holds ${esc(dollars(v.launch.held))} now.</p>`;
   const money = `<section class="card"><h2>Money in the vault</h2>
+    ${launchNote}
     ${
       balances.length
         ? `<ul class="list">${balances.map((t) => `<li>${esc(amount(t.balance, t.address, v.tokens))} <span class="muted">${addr(t.address)}</span></li>`).join("")}</ul>`

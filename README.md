@@ -57,6 +57,11 @@ If an earlier run already deployed the verifier, put its address (the "Post-quan
 row in that run's summary) in the "verifier_address" box when you tap Run workflow, and the run
 reuses it.
 
+The factory gets a launch cap from the "launch_cap" (whole dollars) and "launch_tokens"
+(comma-separated stablecoins) boxes. On Arbitrum Sepolia and Robinhood's test network they default
+to $500 in tUSD; on BNB's test network to no cap. The cap is fixed in the factory for good, so
+check both boxes before you run it. See [docs/design.md](docs/design.md#vault-rules).
+
 The workflow deploys the Solidity verifier. Arbitrum's Security Council paused new Stylus
 activations on Arbitrum One and Nova on 2 October 2026, and Arbitrum Sepolia reports them paused
 too, so the Stylus verifier in [pq-verifier](pq-verifier/) waits until they reopen. The vault

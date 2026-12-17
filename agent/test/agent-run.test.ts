@@ -18,12 +18,16 @@ import {
   getAddress,
   hexToBytes,
 } from "viem";
+
+const mintAbi = [
+  { type: "function", name: "mint", stateMutability: "nonpayable", inputs: [{ type: "address" }, { type: "uint256" }], outputs: [] },
+] as const;
 import { privateKeyToAccount } from "viem/accounts";
 import { hardhat } from "viem/chains";
 import { factoryAbi, vaultAbi } from "../src/abi.ts";
-import { LIMITS, type RunContext, deriveWallets, runAgent } from "../src/agentrun.ts";
+import { LIMITS, type RunContext, TUSD, deriveWallets, runAgent } from "../src/agentrun.ts";
 import { deployEvmVerifier } from "../src/pqblob.ts";
-import type { Agent } from "../src/vault.ts";
+import { type Agent, VaultRuleError, pay } from "../src/vault.ts";
 import { findStartBlock, readVolume } from "../src/volume.ts";
 
 const vaultDir = fileURLToPath(new URL("../../vault/", import.meta.url));
@@ -60,7 +64,7 @@ before(async () => {
     adapter: artifact("contracts/MlDsaEvmVerifier.sol/MlDsaEvmVerifier.json"),
   });
   const f = artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json");
-  const hash = await deployer.deployContract({ abi: f.abi, bytecode: f.bytecode, args: [verifier] } as never);
+  const hash = await deployer.deployContract({ abi: f.abi, bytecode: f.bytecode, args: [verifier, 0n, []] } as never);
   const factory = getAddress((await client.waitForTransactionReceipt({ hash })).contractAddress as Address);
 
   ctx = {
@@ -194,5 +198,62 @@ describe("agent run", () => {
     assert.equal(again.step, "spent");
     assert.equal(again.vault, r.vault);
     assert.equal(again.payments.length, 2);
+  });
+});
+
+describe("agent run with a launch cap", () => {
+  // A factory with a $500 launch cap that counts the run's own tUSD. The cap's stablecoins must
+  // exist when the factory is deployed, so the run's owner deploys tUSD first, as on the test networks.
+  async function cappedFactory(label: string, capDollars: bigint, countTusd = true) {
+    const w = deriveWallets(hardhat, custom(rpc), DEPLOYER, label);
+    await rpc.request({ method: "hardhat_setBalance", params: [w.owner.account.address, "0x56BC75E2D63100000"] });
+    const t = ctx.tokenArtifact;
+    const th = await w.owner.deployContract({ abi: t.abi, bytecode: t.bytecode } as never);
+    const tusd = getAddress((await ctx.client.waitForTransactionReceipt({ hash: th })).contractAddress as Address);
+    let launchToken = tusd;
+    if (!countTusd) {
+      const oh = await ctx.deployer.deployContract({ abi: t.abi, bytecode: t.bytecode } as never);
+      launchToken = getAddress((await ctx.client.waitForTransactionReceipt({ hash: oh })).contractAddress as Address);
+    }
+    const verifier = await ctx.client.readContract({ address: ctx.factory, abi: factoryAbi, functionName: "verifier" });
+    const f = artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json");
+    const fh = await ctx.deployer.deployContract({
+      abi: f.abi,
+      bytecode: f.bytecode,
+      args: [verifier, capDollars * 10n ** 18n, [launchToken]],
+    } as never);
+    const factory = getAddress((await ctx.client.waitForTransactionReceipt({ hash: fh })).contractAddress as Address);
+    return { w, tusd, factory };
+  }
+
+  it("puts no more than the cap in the vault, then spends as usual", async () => {
+    const { w, tusd, factory } = await cappedFactory("capped", 500n);
+    const r = await runAgent({ ...ctx, factory, wallets: w, firstBudgetAtCreation: undefined });
+    assert.equal(r.step, "spent");
+    assert.equal(r.minted, 500n * TUSD);
+    assert.equal(r.payments.length, 2);
+    assert.equal(r.vaultBalanceAfter, 500n * TUSD - 2n * LIMITS.payment);
+
+    // Someone sends more tUSD in: the vault is over its cap, and the agent tools refuse to spend.
+    await rpc.request({ method: "evm_increaseTime", params: [24 * 3600] });
+    const mh = await w.owner.writeContract({ address: tusd, abi: mintAbi, functionName: "mint", args: [r.vault, 1_000n * TUSD] } as never);
+    await ctx.client.waitForTransactionReceipt({ hash: mh });
+    await assert.rejects(
+      pay(ctx.client, w.agent, { vault: r.vault as Address, token: tusd, to: w.payees[0], amount: LIMITS.payment }),
+      (e: unknown) => e instanceof VaultRuleError && e.rule === "launchCap",
+    );
+  });
+
+  it("a cap above 1,000 dollars still gets 1,000 tUSD", async () => {
+    const { w, factory } = await cappedFactory("capped-big", 5_000n);
+    const r = await runAgent({ ...ctx, factory, wallets: w, firstBudgetAtCreation: undefined });
+    assert.equal(r.minted, LIMITS.minted);
+  });
+
+  it("stops before spending anything when the cap doesn't count the run's tUSD", async () => {
+    const { w, factory } = await cappedFactory("capped-other", 500n, false);
+    const before = await ctx.client.getTransactionCount({ address: w.owner.account.address });
+    await assert.rejects(runAgent({ ...ctx, factory, wallets: w, firstBudgetAtCreation: undefined }), /launch cap allows only/);
+    assert.equal(await ctx.client.getTransactionCount({ address: w.owner.account.address }), before);
   });
 });

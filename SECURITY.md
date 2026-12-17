@@ -31,6 +31,7 @@ a server or a caller does:
 | Withdrawals go to one place | Only to the owner's preset withdrawal wallet, which itself takes 48 hours to change. |
 | Owner actions need two keys | A normal wallet signature and an ML-DSA-44 (FIPS 204) signature verified on-chain. Each signed message is bound to the chain id, the vault, a nonce and the exact action. |
 | A lost key can be replaced | Either owner key can replace the other after 14 days; the other key or the guardian can cancel. |
+| Little is at risk before an outside review | Factories deployed with a launch cap (for example $500) stop agents from spending while a vault holds more than the cap in the cap's stablecoins, and only those stablecoins can be budgeted. The cap is fixed in the factory and each vault; no key can change or lift it. Withdrawals still work. |
 
 There is no upgrade proxy and no admin key on user vaults. AssetClaw never holds the owner's keys.
 
@@ -57,6 +58,10 @@ Known limits:
   key some other way loses the post-quantum second factor and is left with the wallet alone.
 - `available()` can read a stale value while an `execute` call is in progress. Nothing on-chain
   relies on it.
+- Anyone can send a capped vault enough of a launch stablecoin to push it over the cap, which
+  stops its agents until the owner withdraws the extra. This costs the sender the tokens, which go
+  to the owner, and puts no money at risk. Tokens the cap doesn't count, such as WETH, don't stop
+  agents, but agents can't use them while the cap applies; the owner can withdraw them.
 - The Agent budget page (`web/`) keeps the key's backup in the browser's storage, encrypted with
   the owner's password (scrypt, then AES-256-GCM). While the key is open, its seed sits in the
   page's memory, so a malicious browser extension or a compromised wallet browser could read it.

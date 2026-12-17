@@ -27,6 +27,16 @@ export const vaultAbi = [
         "internalType": "address",
         "name": "guardian_",
         "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "launchCap_",
+        "type": "uint256"
+      },
+      {
+        "internalType": "address[]",
+        "name": "launchTokens_",
+        "type": "address[]"
       }
     ],
     "stateMutability": "nonpayable",
@@ -51,6 +61,11 @@ export const vaultAbi = [
   {
     "inputs": [],
     "name": "BadExpiry",
+    "type": "error"
+  },
+  {
+    "inputs": [],
+    "name": "BadLaunchRules",
     "type": "error"
   },
   {
@@ -98,6 +113,17 @@ export const vaultAbi = [
       }
     ],
     "name": "NotAContract",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "token",
+        "type": "address"
+      }
+    ],
+    "name": "NotALaunchToken",
     "type": "error"
   },
   {
@@ -167,6 +193,22 @@ export const vaultAbi = [
       }
     ],
     "name": "OverDailyCap",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "uint256",
+        "name": "held",
+        "type": "uint256"
+      },
+      {
+        "internalType": "uint256",
+        "name": "cap",
+        "type": "uint256"
+      }
+    ],
+    "name": "OverLaunchCap",
     "type": "error"
   },
   {
@@ -1105,6 +1147,45 @@ export const vaultAbi = [
     "type": "function"
   },
   {
+    "inputs": [],
+    "name": "launchCap",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "launchHeld",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "held",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "launchTokens",
+    "outputs": [
+      {
+        "internalType": "address[]",
+        "name": "",
+        "type": "address[]"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
     "inputs": [
       {
         "internalType": "address",
@@ -1602,10 +1683,25 @@ export const factoryAbi = [
         "internalType": "contract IPqVerifier",
         "name": "verifier_",
         "type": "address"
+      },
+      {
+        "internalType": "uint256",
+        "name": "launchCap_",
+        "type": "uint256"
+      },
+      {
+        "internalType": "address[]",
+        "name": "launchTokens_",
+        "type": "address[]"
       }
     ],
     "stateMutability": "nonpayable",
     "type": "constructor"
+  },
+  {
+    "inputs": [],
+    "name": "BadLaunchRules",
+    "type": "error"
   },
   {
     "inputs": [
@@ -1723,6 +1819,32 @@ export const factoryAbi = [
       }
     ],
     "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "launchCap",
+    "outputs": [
+      {
+        "internalType": "uint256",
+        "name": "",
+        "type": "uint256"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [],
+    "name": "launchTokens",
+    "outputs": [
+      {
+        "internalType": "address[]",
+        "name": "",
+        "type": "address[]"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {

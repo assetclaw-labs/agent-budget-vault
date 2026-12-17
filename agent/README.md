@@ -26,7 +26,8 @@ VAULT_ADDRESS=0x... RPC_URL=https://... AGENT_PRIVATE_KEY=0x... node src/mcp.ts
 | `vault_private_payout_ref` | Makes the `ref` for a private payout: `keccak256(orderId, recipientsRoot)` |
 
 Every tool checks the limits first and answers with a plain reason, such as "That is over the
-cap of 100 per payment", instead of sending a transaction that would fail.
+cap of 100 per payment", instead of sending a transaction that would fail. On a vault with a
+launch cap, they also refuse to spend while the vault holds more than the cap.
 
 ## Library
 
@@ -71,7 +72,10 @@ workflows): with an older factory set-up queues five owner changes, nothing runs
 makes two payments and the vault refuses four others with `OverDailyCap`, `RecipientNotAllowed`,
 `OverPaymentCap` and `NotAnAgent`, a day later the budget has refilled, and the volume report
 counts each payment once, per token and day. One more checks that with this factory a fresh run
-creates the vault with its budget and spends at once.
+creates the vault with its budget and spends at once. Three more cover a factory with a launch cap:
+the run puts in at most the cap, the tools refuse to spend once someone sends the vault more, and a
+run whose test token the cap doesn't count stops before sending anything. Another checks how the
+deploy reads `LAUNCH_CAP` and `LAUNCH_TOKENS`.
 
 `src/pqblob.ts` registers an owner's key for the Solidity verifier: it makes the key from a
 32-byte seed, refuses degenerate keys, builds the key "blob" (a port of Fireblocks' `prepare.py`),

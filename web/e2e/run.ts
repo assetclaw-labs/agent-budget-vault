@@ -171,7 +171,7 @@ async function main() {
     const hash = await deployer.deployContract({ abi: a.abi, bytecode: a.bytecode, args } as never);
     return getAddress((await client.waitForTransactionReceipt({ hash })).contractAddress as Address);
   };
-  const factory = await deploy(artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json"), [verifier]);
+  const factory = await deploy(artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json"), [verifier, 0n, []]);
   const usd = artifact("contracts/demo/TestUsd.sol/TestUsd.json");
   const token = await deploy(usd, []);
   await client.waitForTransactionReceipt({

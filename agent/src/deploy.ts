@@ -66,6 +66,9 @@ export interface DeployResult {
   brokenSignatureRejected: boolean;
   /** The demo vault was created with a wallet already approved, in the same transaction. */
   firstBudgetAtOnce: boolean;
+  /** The launch cap (dollars, 18 decimals) and stablecoins the factory and demo vault report back. */
+  launchCap: bigint;
+  launchTokens: Address[];
 }
 
 export async function deployFactoryAndCheck(
@@ -74,6 +77,9 @@ export async function deployFactoryAndCheck(
   args: {
     verifier: Address;
     factoryArtifact: { abi: Abi; bytecode: Hex };
+    /** AssetClaw's launch cap in dollars with 18 decimals; 0 for none. Fixed for good at deploy. */
+    launchCap?: bigint;
+    launchTokens?: Address[];
     pq: { publicKey: Hex; keyHash: Hex; sign: PqSigner };
   },
 ): Promise<DeployResult> {
@@ -81,7 +87,7 @@ export async function deployFactoryAndCheck(
   const deployHash = await deployer.deployContract({
     abi: args.factoryArtifact.abi,
     bytecode: args.factoryArtifact.bytecode,
-    args: [args.verifier],
+    args: [args.verifier, args.launchCap ?? 0n, args.launchTokens ?? []],
   } as never);
   const deployReceipt = await client.waitForTransactionReceipt({ hash: deployHash });
   if (deployReceipt.status !== "success" || !deployReceipt.contractAddress) throw new Error("Factory deploy failed.");
@@ -152,10 +158,49 @@ export async function deployFactoryAndCheck(
     ownerActionGas: receipt.gasUsed,
     brokenSignatureRejected,
     firstBudgetAtOnce: firstBudgetAtOnce && removed,
+    ...(await readLaunchRules(client, factory, demoVault)),
   };
 }
 
 export function readArtifact(vaultDir: string, rel: string) {
   const j = JSON.parse(fs.readFileSync(path.join(vaultDir, "artifacts", rel), "utf8"));
   return { abi: j.abi as Abi, bytecode: j.bytecode as Hex };
+}
+
+/** Reads the launch rules from the factory and the demo vault, and checks that both agree. */
+async function readLaunchRules(client: PublicClient, factory: Address, vault: Address) {
+  const [fCap, fTokens, vCap, vTokens] = await Promise.all([
+    client.readContract({ address: factory, abi: factoryAbi, functionName: "launchCap" }),
+    client.readContract({ address: factory, abi: factoryAbi, functionName: "launchTokens" }),
+    client.readContract({ address: vault, abi: vaultAbi, functionName: "launchCap" }),
+    client.readContract({ address: vault, abi: vaultAbi, functionName: "launchTokens" }),
+  ]);
+  if (fCap !== vCap || fTokens.join() !== vTokens.join()) {
+    throw new Error("The demo vault's launch rules don't match the factory's.");
+  }
+  return { launchCap: fCap, launchTokens: fTokens.map((t) => getAddress(t)) };
+}
+
+/**
+ * Reads LAUNCH_CAP (whole dollars, 0 or blank for none) and LAUNCH_TOKENS (comma-separated
+ * addresses). Returns an error message instead of throwing, so scripts can stop cleanly.
+ */
+export function parseLaunchRules(
+  capText: string | undefined,
+  tokensText: string | undefined,
+): { cap: bigint; tokens: Address[] } | string {
+  const capT = (capText ?? "").trim() || "0";
+  if (!/^[0-9]{1,12}$/.test(capT)) return "LAUNCH_CAP must be a whole number of dollars, like 500.";
+  const tokens = (tokensText ?? "")
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+  for (const t of tokens) if (!/^0x[0-9a-fA-F]{40}$/.test(t)) return `LAUNCH_TOKENS has ${t}, which isn't an address.`;
+  const cap = BigInt(capT) * 10n ** 18n;
+  if (cap === 0n && tokens.length > 0) return "LAUNCH_TOKENS must be empty when LAUNCH_CAP is 0.";
+  if (cap > 0n && tokens.length === 0) return "A launch cap needs at least one stablecoin in LAUNCH_TOKENS.";
+  if (tokens.length > 8) return "LAUNCH_TOKENS can list at most 8 stablecoins.";
+  const checked = tokens.map((t) => getAddress(t));
+  if (new Set(checked).size !== checked.length) return "LAUNCH_TOKENS lists a token twice.";
+  return { cap, tokens: checked };
 }

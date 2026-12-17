@@ -14,6 +14,7 @@ vendored post-quantum verifier).
 | Low-level calls, inline assembly | Informational | Needed to call approved targets, pass revert reasons through and run settings through the vault itself. |
 | Unindexed address in events | Informational | Fixed: `by` is now indexed on `ActionCancelled` and `RecoveryCancelled`. |
 | Different pragmas, long literal | Informational | From OpenZeppelin and the factory's address prediction; no change needed. |
+| Calls in a loop in `launchHeld` | Low | By design: the launch cap reads the vault's balance of each of its stablecoins, at most 8, all fixed at deploy. Added December 17, 2026, with the launch cap; the scan then listed 51 findings (1 High, 6 Medium, 17 Low, 27 Informational) and no new High or Medium. |
 
 ## Post-quantum verifier
 

@@ -5,6 +5,8 @@
 //   NETWORK           arbitrum-sepolia (default), bsc-testnet or robinhood-testnet; see networks.ts
 //   DEPLOYER_KEY      key of a test-only wallet (from the repo secret; never printed)
 //   VERIFIER_ADDRESS  optional; an MlDsaEvmVerifier already deployed by an earlier run, to reuse
+//   LAUNCH_CAP        optional; AssetClaw's launch cap in whole dollars (blank or 0: none). Fixed for good
+//   LAUNCH_TOKENS     optional; comma-separated stablecoins that count toward the cap (needed with a cap)
 //   RPC_URL           optional; defaults to the network's public RPC
 //   OUT_FILE          optional; where to write the addresses as JSON
 
@@ -25,7 +27,7 @@ import {
   parseEther,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { type Vector, checkVerifier, deployFactoryAndCheck, readArtifact } from "../src/deploy.ts";
+import { type Vector, checkVerifier, deployFactoryAndCheck, parseLaunchRules, readArtifact } from "../src/deploy.ts";
 import { mlDsaSigner } from "../src/owner.ts";
 import { leastBalance, networkFromEnv } from "./networks.ts";
 import { PK_SIZE, deployEvmVerifier, deployRawCode, evmVaultKey, prepareBlob, registerPqKeyFromSeed } from "../src/pqblob.ts";
@@ -44,6 +46,8 @@ if (!key || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) fail("DEPLOYER_KEY is missing o
 const verifierEnv = process.env.VERIFIER_ADDRESS?.trim();
 if (verifierEnv && !/^0x[0-9a-fA-F]{40}$/.test(verifierEnv)) fail("VERIFIER_ADDRESS isn't an address.");
 const rpcUrl = process.env.RPC_URL || net.rpcUrl;
+const launch = parseLaunchRules(process.env.LAUNCH_CAP, process.env.LAUNCH_TOKENS);
+if (typeof launch === "string") fail(launch);
 
 const transport = http(rpcUrl);
 const client = createPublicClient({ chain: net.chain, transport }) as PublicClient;
@@ -103,10 +107,16 @@ const pqKey = await registerPqKeyFromSeed(client, deployer, randomBytes(32));
 const result = await deployFactoryAndCheck(client, deployer, {
   verifier,
   factoryArtifact: readArtifact(vaultDir, "contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json"),
+  launchCap: launch.cap,
+  launchTokens: launch.tokens,
   pq: { publicKey: pqKey.vaultKey, keyHash: pqKey.keyHash, sign: mlDsaSigner(pqKey.secretKey) },
 });
 if (!result.brokenSignatureRejected) fail("A broken post-quantum signature was not rejected.");
 if (!result.firstBudgetAtOnce) fail("The demo vault's first budget did not take effect at creation.");
+if (result.launchCap !== launch.cap || result.launchTokens.join() !== launch.tokens.join()) {
+  fail("The factory's launch cap isn't the one asked for.");
+}
+const capDollars = (result.launchCap / 10n ** 18n).toString();
 
 const out = {
   network: net.name,
@@ -116,7 +126,9 @@ const out = {
   mlDsa44Verifier: inner,
   demoOwnerKeyBlob: pqKey.blob,
   factory: result.factory,
-  factoryVersion: 2,
+  factoryVersion: 3,
+  launchCapDollars: capDollars,
+  launchTokens: result.launchTokens,
   demoVault: result.demoVault,
   ownerActionTx: result.ownerActionTx,
   ownerActionGas: result.ownerActionGas.toString(),
@@ -135,6 +147,12 @@ const summary = `## Deployed to ${net.name}
 ${inner ? `| ML-DSA-44 verifier (plain EVM) | ${link(inner)} |\n| Keccak helper | ${link(helper as string)} |\n` : ""}| Demo owner's key blob | ${link(pqKey.blob)} |
 | Vault factory | ${link(result.factory)} |
 | Demo vault (owned by the test wallet) | ${link(result.demoVault)} |
+
+**Launch cap:** ${
+  result.launchCap === 0n
+    ? "none. Agents can spend whatever their owner allows."
+    : `$${capDollars}. Agents can spend only while a vault holds at most that much in ${result.launchTokens.map((t) => link(t)).join(", ")}. It is fixed in this factory for good.`
+}
 
 **Checks on-chain**
 

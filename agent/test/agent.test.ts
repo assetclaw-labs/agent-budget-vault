@@ -25,7 +25,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { hardhat } from "viem/chains";
 import { factoryAbi, vaultAbi } from "../src/abi.ts";
-import { deployFactoryAndCheck } from "../src/deploy.ts";
+import { deployFactoryAndCheck, parseLaunchRules } from "../src/deploy.ts";
 import { createServer } from "../src/mcp.ts";
 import {
   PQ_CONTEXT,
@@ -107,7 +107,7 @@ before(async () => {
   const factory = await deploy(
     owner,
     artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json"),
-    [verifier],
+    [verifier, 0n, []],
   );
   const token = artifact(`${mocks}/MockToken.json`);
   usdc = await deploy(owner, token, ["USD Coin", "USDC"]);
@@ -299,5 +299,28 @@ describe("deploy check", () => {
     assert.ok(r.ownerActionGas > 0n);
     const n = await client.readContract({ address: r.demoVault, abi: vaultAbi, functionName: "nonce" });
     assert.equal(n, 1n, "one owner action used the nonce");
+  });
+});
+
+describe("launch cap settings for a deploy", () => {
+  const usdc = "0x00000000000000000000000000000000000000a1";
+  const usdg = "0x00000000000000000000000000000000000000A2";
+  it("reads whole dollars and a list of stablecoins", () => {
+    const r = parseLaunchRules(" 500 ", `${usdc}, ${usdg}`);
+    assert.ok(typeof r !== "string");
+    assert.equal(r.cap, 500n * 10n ** 18n);
+    assert.equal(r.tokens.length, 2);
+  });
+  it("treats blank as no cap", () => {
+    assert.deepEqual(parseLaunchRules("", ""), { cap: 0n, tokens: [] });
+    assert.deepEqual(parseLaunchRules(undefined, undefined), { cap: 0n, tokens: [] });
+  });
+  it("refuses settings the factory would refuse", () => {
+    assert.match(parseLaunchRules("500", "") as string, /at least one stablecoin/);
+    assert.match(parseLaunchRules("0", usdc) as string, /must be empty/);
+    assert.match(parseLaunchRules("5e2", usdc) as string, /whole number/);
+    assert.match(parseLaunchRules("-1", usdc) as string, /whole number/);
+    assert.match(parseLaunchRules("500", "0x12") as string, /isn't an address/);
+    assert.match(parseLaunchRules("500", `${usdc},${usdc.toUpperCase().replace("0X", "0x")}`) as string, /twice/);
   });
 });

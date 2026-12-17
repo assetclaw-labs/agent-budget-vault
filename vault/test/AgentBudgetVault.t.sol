@@ -47,7 +47,7 @@ abstract contract VaultFixture is TestBase {
     function setUp() public virtual {
         vm.warp(START - 3 days);
         pq = new MockPqVerifier();
-        factory = new AgentBudgetVaultFactory(IPqVerifier(address(pq)));
+        factory = new AgentBudgetVaultFactory(IPqVerifier(address(pq)), 0, new address[](0));
         usdc = new MockToken("USD Coin", "USDC");
         other = new MockToken("Other", "OTH");
         router = new MockRouter();
@@ -756,7 +756,7 @@ contract AgentBudgetVaultFactoryTest is TestBase {
     bytes32 keyHash = keccak256("owner key");
 
     function setUp() public {
-        factory = new AgentBudgetVaultFactory(IPqVerifier(address(new MockPqVerifier())));
+        factory = new AgentBudgetVaultFactory(IPqVerifier(address(new MockPqVerifier())), 0, new address[](0));
     }
 
     function test_createsVaultAtPredictedAddress() public {
@@ -864,7 +864,7 @@ contract AgentBudgetVaultFactoryTest is TestBase {
         vault.initialSetup(a);
 
         // A vault this test deploys itself has this test as its factory: a second call is refused.
-        AgentBudgetVault direct = new AgentBudgetVault(owner, keyHash, factory.verifier(), withdrawTo, address(0));
+        AgentBudgetVault direct = new AgentBudgetVault(owner, keyHash, factory.verifier(), withdrawTo, address(0), 0, new address[](0));
         direct.initialSetup(new bytes[](0));
         vm.expectRevert(AgentBudgetVault.SetupClosed.selector);
         direct.initialSetup(a);

@@ -22,7 +22,15 @@ and tested locally (see [vault](../vault/)). Nothing is deployed and nothing is 
 - **Code hygiene:** no upgrade proxy or admin key on user vaults, reentrancy guards, SafeERC20,
   exact approvals reset to zero after each call, and every signed message bound to the chain id,
   the vault address and a nonce.
-- **Guarded launch:** a hard deposit cap per vault on mainnet until an outside review is done.
+- **Launch cap:** until an outside review is done, AssetClaw deploys factories with a launch cap,
+  for example $500 per vault. The cap and the stablecoins it counts (up to 8, each counted as $1 a
+  token) are fixed in the factory at deploy and copied into each vault it makes. No key can change
+  them; after the review a new factory without the cap replaces it. Owners can't turn the cap off.
+  A deposit is a plain token transfer the vault can't refuse, so the cap limits what agents can
+  use: while a vault holds more than the cap in those stablecoins, `pay` and `execute` stop, and
+  the owner withdraws the extra (withdrawals are never blocked). While the cap applies, budgets can
+  only use the cap's stablecoins; removing any token from a budget always works. A factory deployed
+  with a cap of 0 has no cap. Factories with the cap report `VERSION` 3.
 
 ## Post-quantum owner key
 

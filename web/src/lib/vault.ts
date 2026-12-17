@@ -63,8 +63,18 @@ export interface VaultView {
   queued: QueuedView[];
   payments: PaymentView[];
   tokens: Record<Address, TokenInfo>;
+  /** The launch cap the vault's factory gave it, if any (factory VERSION 3 and later). */
+  launch?: LaunchView;
   createdBlock: bigint;
   now: number;
+}
+
+/** A launch cap: agents can spend only while the vault holds at most `cap` in `tokens`.
+ *  `cap` and `held` are dollars with 18 decimals. */
+export interface LaunchView {
+  cap: bigint;
+  tokens: Address[];
+  held: bigint;
 }
 
 const vaultCreated = parseAbiItem(
@@ -131,6 +141,68 @@ export async function factoryVersion(client: PublicClient, factory: Address): Pr
 }
 
 /** Token symbols come from the token contract, so anyone can set them: keep only plain characters. */
+/** A factory's launch cap and stablecoins. Factories before VERSION 3 have none: cap 0. */
+export async function factoryLaunch(
+  client: PublicClient,
+  factory: Address,
+  version: bigint,
+): Promise<{ cap: bigint; tokens: Address[] }> {
+  if (version < 3n) return { cap: 0n, tokens: [] };
+  const [cap, tokens] = await Promise.all([
+    client.readContract({ address: factory, abi: factoryAbi, functionName: "launchCap" }),
+    client.readContract({ address: factory, abi: factoryAbi, functionName: "launchTokens" }),
+  ]);
+  return { cap, tokens: tokens.map((t) => getAddress(t)) };
+}
+
+/** A vault's launch cap, or undefined when it has none (or was made before launch caps). */
+export async function vaultLaunch(client: PublicClient, vault: Address): Promise<LaunchView | undefined> {
+  let cap: bigint;
+  try {
+    cap = await client.readContract({ address: vault, abi: vaultAbi, functionName: "launchCap" });
+  } catch {
+    return undefined; // an older vault
+  }
+  if (cap === 0n) return undefined;
+  const [tokens, held] = await Promise.all([
+    client.readContract({ address: vault, abi: vaultAbi, functionName: "launchTokens" }),
+    client.readContract({ address: vault, abi: vaultAbi, functionName: "launchHeld" }),
+  ]);
+  return { cap, tokens: tokens.map((t) => getAddress(t)), held };
+}
+
+/** Dollars with 18 decimals as text: "$500", "$499.50". */
+export function dollars(v: bigint): string {
+  const cents = v / 10n ** 16n;
+  const whole = cents / 100n;
+  const rest = cents % 100n;
+  return rest === 0n ? `$${whole}` : `$${whole}.${rest.toString().padStart(2, "0")}`;
+}
+
+/** An amount of a token with `decimals`, in dollars with 18 decimals (one dollar a token). */
+export function toDollars(value: bigint, decimals: number): bigint {
+  return value * 10n ** BigInt(18 - decimals);
+}
+
+/** Why a deposit would be a mistake under the vault's launch cap, or undefined if it's fine. */
+export function launchDepositProblem(
+  launch: LaunchView | undefined,
+  token: Address,
+  value: bigint,
+  decimals: number,
+  symbols: Record<Address, string> = {},
+): string | undefined {
+  if (!launch) return undefined;
+  const names = launch.tokens.map((t) => symbols[t] ?? short(t)).join(", ");
+  if (!launch.tokens.includes(getAddress(token))) {
+    return `While the launch cap applies, agents can only use ${names}. This token would sit in the vault unused, so nothing was sent.`;
+  }
+  const after = launch.held + toDollars(value, decimals);
+  if (after <= launch.cap) return undefined;
+  const room = launch.held >= launch.cap ? 0n : launch.cap - launch.held;
+  return `That would put ${dollars(after)} in the vault, over its ${dollars(launch.cap)} launch cap, and agents would stop spending. You can add up to ${dollars(room)}, so nothing was sent.`;
+}
+
 export function cleanSymbol(s: string) {
   return s.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 12) || "token";
 }
@@ -167,7 +239,8 @@ export async function loadVault(
   const pairs = new Map<string, { agent: Address; token: Address }>();
   const recipients = new Set<Address>();
   const calls = new Map<string, { target: Address; selector: Hex }>();
-  const tokens = new Set<Address>(extraTokens.map((t) => getAddress(t)));
+  const launch = await vaultLaunch(client, vault);
+  const tokens = new Set<Address>([...extraTokens, ...(launch?.tokens ?? [])].map((t) => getAddress(t)));
   const queuedEvents: { id: Hex; nonce: bigint; eta: number; action: Hex }[] = [];
   const pays: (Omit<PaymentView, "time"> & { block: bigint })[] = [];
 
@@ -304,6 +377,7 @@ export async function loadVault(
     queued: queued.sort((x, y) => x.eta - y.eta),
     payments: recent.map(({ block, ...p }) => ({ ...p, time: times.get(block) ?? 0 })),
     tokens: tokenInfos,
+    launch,
     createdBlock,
     now: Number(latest.timestamp),
   };

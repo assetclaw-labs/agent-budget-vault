@@ -5,6 +5,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {ReentrancyGuard} from "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import {IPqVerifier} from "./IPqVerifier.sol";
+import {LaunchRules} from "./LaunchRules.sol";
 
 /// @title AgentBudgetVault
 /// @notice Holds an owner's stablecoins and lets AI agents spend them only inside
@@ -22,6 +23,12 @@ import {IPqVerifier} from "./IPqVerifier.sol";
 /// The one exception to the wait is the first budget: the factory can apply agents,
 /// limits and approved wallets in the same transaction that creates the vault, while it
 /// is still empty. After that transaction, every loosening change waits 48 hours.
+///
+/// A vault can also carry a launch cap, fixed by its factory and never changeable:
+/// while the vault holds more than the cap in its launch stablecoins, agents can't spend,
+/// and agents can only be given those stablecoins. The owner can always withdraw. A
+/// deposit is a plain transfer the vault can't refuse, so the cap limits what agents can
+/// reach, and anything above it can only go back to the owner's wallet.
 /// @dev Unaudited. Do not deposit real funds.
 contract AgentBudgetVault is ReentrancyGuard {
     using SafeERC20 for IERC20;
@@ -76,6 +83,11 @@ contract AgentBudgetVault is ReentrancyGuard {
     /// @notice The contract that created this vault. Only it can apply the first budget,
     /// and only in the transaction that creates the vault.
     address public immutable factory;
+    /// @notice Launch cap in dollars with 18 decimals. Zero means no cap.
+    uint256 public immutable launchCap;
+    address[] internal _launchTokens;
+    /// @dev 10**(18 - decimals) for each launch token; zero for any other token.
+    mapping(address token => uint256 scale) internal _launchScale;
 
     address public owner;
     /// @notice keccak256 of the owner's 1312-byte ML-DSA-44 public key.
@@ -156,6 +168,8 @@ contract AgentBudgetVault is ReentrancyGuard {
     error NoRecovery();
     error NotFactory();
     error SetupClosed();
+    error OverLaunchCap(uint256 held, uint256 cap);
+    error NotALaunchToken(address token);
     error NotASetupAction(bytes4 selector);
 
     modifier onlyOwner() {
@@ -170,7 +184,15 @@ contract AgentBudgetVault is ReentrancyGuard {
         _;
     }
 
-    constructor(address owner_, bytes32 pqKeyHash_, IPqVerifier verifier_, address withdrawTo_, address guardian_) {
+    constructor(
+        address owner_,
+        bytes32 pqKeyHash_,
+        IPqVerifier verifier_,
+        address withdrawTo_,
+        address guardian_,
+        uint256 launchCap_,
+        address[] memory launchTokens_
+    ) {
         if (owner_ == address(0) || withdrawTo_ == address(0) || address(verifier_) == address(0)) {
             revert ZeroAddress();
         }
@@ -182,6 +204,12 @@ contract AgentBudgetVault is ReentrancyGuard {
         factory = msg.sender;
         withdrawTo = withdrawTo_;
         guardian = guardian_;
+        LaunchRules.check(launchCap_, launchTokens_);
+        launchCap = launchCap_;
+        for (uint256 i; i < launchTokens_.length; ++i) {
+            _launchTokens.push(launchTokens_[i]);
+            _launchScale[launchTokens_[i]] = LaunchRules.scaleOf(launchTokens_[i]);
+        }
         emit OwnerSet(owner_);
         emit PqKeySet(pqKeyHash_);
         emit WithdrawToSet(withdrawTo_);
@@ -228,6 +256,19 @@ contract AgentBudgetVault is ReentrancyGuard {
         TokenLimit memory l = limits[agent][token];
         uint256 used = _currentUsed(agent, token, l.perDay);
         return used >= l.perDay ? 0 : l.perDay - used;
+    }
+
+    /// @notice The stablecoins agents may use while the launch cap applies. Empty when there is no cap.
+    function launchTokens() external view returns (address[] memory) {
+        return _launchTokens;
+    }
+
+    /// @notice What the vault holds in its launch stablecoins, in dollars with 18 decimals.
+    function launchHeld() public view returns (uint256 held) {
+        address[] memory tokens = _launchTokens;
+        for (uint256 i; i < tokens.length; ++i) {
+            held += IERC20(tokens[i]).balanceOf(address(this)) * _launchScale[tokens[i]];
+        }
     }
 
     // ------------------------------------------------------------------
@@ -427,6 +468,7 @@ contract AgentBudgetVault is ReentrancyGuard {
     function setTokenLimit(address agent, address token, uint128 perPayment, uint128 perDay) external onlySelf {
         if (token == address(0)) revert ZeroAddress();
         if (perPayment > perDay) revert BadLimits();
+        if (perDay != 0 && launchCap != 0 && _launchScale[token] == 0) revert NotALaunchToken(token);
         limits[agent][token] = TokenLimit({perPayment: perPayment, perDay: perDay});
         emit TokenLimitSet(agent, token, perPayment, perDay);
     }
@@ -565,6 +607,10 @@ contract AgentBudgetVault is ReentrancyGuard {
         uint256 used = _currentUsed(agent, token, l.perDay);
         uint256 left = used >= l.perDay ? 0 : l.perDay - used;
         if (amount > left) revert OverDailyCap(amount, left);
+        if (launchCap != 0) {
+            uint256 held = launchHeld();
+            if (held > launchCap) revert OverLaunchCap(held, launchCap);
+        }
 
         _usage[agent][token] = Usage({updatedAt: uint64(block.timestamp), used: uint192(used + amount)});
     }

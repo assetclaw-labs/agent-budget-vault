@@ -53,6 +53,22 @@ export interface Budget {
   vaultBalance: bigint;
   decimals: number;
   symbol: string;
+  /** AssetClaw's launch cap in dollars (18 decimals), or 0 when the vault has none. */
+  launchCap: bigint;
+  /** Dollars of launch stablecoins the vault holds now (18 decimals). */
+  launchHeld: bigint;
+}
+
+/** Reads a vault's launch cap. Vaults made before the cap have no such function and get 0. */
+async function readLaunch(client: PublicClient, vault: Address): Promise<{ cap: bigint; held: bigint }> {
+  try {
+    const cap = await client.readContract({ address: vault, abi: vaultAbi, functionName: "launchCap" });
+    if (cap === 0n) return { cap, held: 0n };
+    const held = await client.readContract({ address: vault, abi: vaultAbi, functionName: "launchHeld" });
+    return { cap, held };
+  } catch {
+    return { cap: 0n, held: 0n };
+  }
 }
 
 export async function readBudget(
@@ -63,7 +79,7 @@ export async function readBudget(
 ): Promise<Budget> {
   const v = { address: vault, abi: vaultAbi } as const;
   const t = { address: token, abi: erc20Abi } as const;
-  const [agentInfo, limits, available, paused, vaultBalance, decimals, symbol, block] = await Promise.all([
+  const [agentInfo, limits, available, paused, vaultBalance, decimals, symbol, block, launch] = await Promise.all([
     client.readContract({ ...v, functionName: "agents", args: [agent] }),
     client.readContract({ ...v, functionName: "limits", args: [agent, token] }),
     client.readContract({ ...v, functionName: "available", args: [agent, token] }),
@@ -72,6 +88,7 @@ export async function readBudget(
     client.readContract({ ...t, functionName: "decimals" }),
     client.readContract({ ...t, functionName: "symbol" }),
     client.getBlock(),
+    readLaunch(client, vault),
   ]);
   const [active, expiry] = agentInfo;
   const [perPayment, perDay] = limits;
@@ -89,6 +106,8 @@ export async function readBudget(
     vaultBalance,
     decimals,
     symbol,
+    launchCap: launch.cap,
+    launchHeld: launch.held,
   };
 }
 
@@ -103,6 +122,11 @@ function checkBudget(b: Budget, amount: bigint) {
   if (amount > b.available)
     throw new VaultRuleError("perDay", `Only ${b.available} is left in today's budget (smallest units).`);
   if (amount > b.vaultBalance) throw new VaultRuleError("balance", "The vault doesn't hold enough of this token.");
+  if (b.launchCap !== 0n && b.launchHeld > b.launchCap)
+    throw new VaultRuleError(
+      "launchCap",
+      "The vault holds more than its launch cap, so agents can't spend until the owner withdraws the extra.",
+    );
 }
 
 export interface PayRequest {

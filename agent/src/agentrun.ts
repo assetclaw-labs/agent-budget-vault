@@ -134,6 +134,8 @@ export interface RunReport {
   availableBefore?: bigint;
   availableAfter?: bigint;
   vaultBalanceAfter?: bigint;
+  /** tUSD put in the vault: 1,000, or less when the factory's launch cap is lower. */
+  minted?: bigint;
 }
 
 /** The five owner changes the run queues, in nonce order 0 to 4. Same bytes every run. */
@@ -169,6 +171,27 @@ async function topUp(ctx: RunContext, who: Agent, gas: bigint) {
   if (has >= want) return;
   const hash = await ctx.deployer.sendTransaction({ to: who.account.address, value: want - has } as never);
   await ctx.client.waitForTransactionReceipt({ hash });
+}
+
+/**
+ * How much tUSD to put in a new vault. A factory with a launch cap (VERSION 3) stops agents
+ * while a vault holds more than the cap, so the run puts in at most the cap, and the test token
+ * has to be one of the factory's launch stablecoins.
+ */
+export async function amountToMint(client: PublicClient, factory: Address, token: Address): Promise<bigint> {
+  if ((await factoryVersion(client, factory)) < 3n) return LIMITS.minted;
+  const [cap, tokens] = await Promise.all([
+    client.readContract({ address: factory, abi: factoryAbi, functionName: "launchCap" }),
+    client.readContract({ address: factory, abi: factoryAbi, functionName: "launchTokens" }),
+  ]);
+  if (cap === 0n) return LIMITS.minted;
+  if (!tokens.some((t) => getAddress(t) === getAddress(token))) {
+    throw new Error(
+      `This factory's launch cap allows only ${tokens.join(", ")}, and the run's test token is ${token}. Deploy the factory with ${token} in launch_tokens, or use another factory.`,
+    );
+  }
+  const capInTusd = cap / 10n ** 12n; // the cap counts dollars with 18 decimals; tUSD has 6
+  return capInTusd < LIMITS.minted ? capInTusd : LIMITS.minted;
 }
 
 /** The factory's VERSION; the first factories had none and count as 1. */
@@ -214,6 +237,8 @@ export async function runAgent(ctx: RunContext): Promise<RunReport> {
   // ---- Step 1: set up -------------------------------------------------------------------
   if (vault === zeroAddress) {
     log(`Setting up. Owner ${ownerAddr}, agent ${w.agent.account.address}.`);
+    // Checked first, so a factory whose launch cap doesn't allow tUSD costs the run nothing.
+    const minted = await amountToMint(client, ctx.factory, token);
     await topUp(ctx, w.owner, 22_000_000n);
     let n = BigInt(await client.getTransactionCount({ address: ownerAddr }));
     const hasCode = async (a: Address) => ((await client.getCode({ address: a })) ?? "0x") !== "0x";
@@ -272,10 +297,11 @@ export async function runAgent(ctx: RunContext): Promise<RunReport> {
       address: token,
       abi: tokenAbi,
       functionName: "mint",
-      args: [vault, LIMITS.minted],
+      args: [vault, minted],
     } as never);
     await client.waitForTransactionReceipt({ hash: mint });
-    log(`Put ${formatUnits(LIMITS.minted, 6)} tUSD in the vault.`);
+    report.minted = minted;
+    log(`Put ${formatUnits(minted, 6)} tUSD in the vault.`);
 
     if (!atCreation) {
       for (const action of actions) {

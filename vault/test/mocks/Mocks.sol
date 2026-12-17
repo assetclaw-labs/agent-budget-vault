@@ -17,6 +17,23 @@ contract MockToken is ERC20 {
     }
 }
 
+/// A token with any number of decimals, for the launch-cap tests.
+contract MockTokenDec is ERC20 {
+    uint8 private immutable _d;
+
+    constructor(uint8 d) ERC20("Dec", "DEC") {
+        _d = d;
+    }
+
+    function decimals() public view override returns (uint8) {
+        return _d;
+    }
+
+    function mint(address to, uint256 amount) external {
+        _mint(to, amount);
+    }
+}
+
 /// Stands in for a bridge router: pulls tokens from the caller and sends them on.
 contract MockRouter {
     function bridge(address token, uint256 amount, address to) external {

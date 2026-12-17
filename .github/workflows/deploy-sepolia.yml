@@ -17,6 +17,14 @@ on:
         description: "Verifier address from an earlier run (0x...), to reuse it. Leave empty to deploy a new one."
         required: false
         default: ""
+      launch_cap:
+        description: "AssetClaw's launch cap in whole dollars, fixed in the factory for good. 0 means no cap."
+        required: false
+        default: "500"
+      launch_tokens:
+        description: "Stablecoins that count toward the cap, comma-separated. Must be empty when the cap is 0."
+        required: false
+        default: "0x35eb26167f6Ef551c6C15da9A918085194A0c02F"
 
 permissions:
   contents: read
@@ -86,6 +94,8 @@ jobs:
         env:
           DEPLOYER_KEY: ${{ secrets.SEPOLIA_DEPLOYER_KEY }}
           VERIFIER_ADDRESS: ${{ inputs.verifier_address }}
+          LAUNCH_CAP: ${{ inputs.launch_cap }}
+          LAUNCH_TOKENS: ${{ inputs.launch_tokens }}
           OUT_FILE: ${{ runner.temp }}/arbitrum-sepolia.json
         run: node scripts/deploy-testnet.ts
 
