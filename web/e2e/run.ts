@@ -376,7 +376,9 @@ async function main() {
     await done(p3, "the agent's budget works now");
     await p3.getByText("Can spend").waitFor();
     await p3.getByText("12 tUSD left today").waitFor();
-    assert.equal(await p3.locator("section", { hasText: "Changes waiting" }).count(), 0, "nothing waits");
+    const waiting = p3.locator("section", { hasText: "Changes waiting" });
+    await waiting.getByText("Nothing is waiting.").waitFor();
+    assert.equal(await waiting.locator("li").count(), 0, "nothing waits");
     const vault3 = getAddress(
       await client.readContract({ address: factory, abi: factoryAbi, functionName: "vaultOf", args: [THIRD_OWNER] }),
     );
