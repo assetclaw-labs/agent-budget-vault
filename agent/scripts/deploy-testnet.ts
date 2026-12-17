@@ -2,7 +2,7 @@
 // checks both on-chain. Run by the test-network deploy workflows and by deploy-mainnet.yml.
 //
 //   NETWORK           arbitrum-sepolia (default), bsc-testnet or robinhood-testnet; see networks.ts.
-//                     arbitrum-one or robinhood only with CONFIRM_MAINNET (below)
+//                     arbitrum-one, robinhood or bsc only with CONFIRM_MAINNET (below)
 //   CONFIRM_MAINNET   must be "deploy to mainnet" for a real network. A mainnet factory needs a
 //                     launch cap, and its stablecoins must be ones listed in networks.ts
 //   DEPLOYER_KEY      key of a test-only wallet (from the repo secret; never printed)

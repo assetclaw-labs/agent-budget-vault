@@ -105,23 +105,23 @@ in [deployments/robinhood-testnet.json](deployments/robinhood-testnet.json).
 
 ## Deploy to mainnet
 
-A separate workflow, "Deploy to mainnet (real ETH)", deploys the same verifier and a factory with
-AssetClaw's launch cap to Arbitrum One (chain 42161) or Robinhood Chain (chain 4663). It spends
-real ETH, so it has its own guards:
+A separate workflow, "Deploy to mainnet (real ETH or BNB)", deploys the same verifier and a factory
+with AssetClaw's launch cap to Arbitrum One (chain 42161), Robinhood Chain (chain 4663) or BNB Chain
+(chain 56). It spends real ETH, or real BNB on BNB Chain, so it has its own guards:
 
 - It runs only when you type `deploy to mainnet` in its confirm box.
 - It uses its own secret, `MAINNET_DEPLOYER_KEY`: the key of a new wallet made only for deploying.
   That wallet gets no special power over the factory or any vault, so it needs only enough ETH
-  for gas. The run works out the least it needs (about 32M gas at today's price, plus 30%) and
+  (BNB on BNB Chain) for gas. The run works out the least it needs (about 32M gas at today's price, plus 30%) and
   stops early if the wallet is short.
 - A launch cap is required, at most $100,000, and is fixed in the factory for good.
 - Its stablecoins must be ones listed in [networks.ts](agent/scripts/networks.ts): USDC and USDT0
-  on Arbitrum One, USDG on Robinhood Chain. Leave launch_tokens blank to use all of them. Before
+  on Arbitrum One, USDG on Robinhood Chain, USDT on BNB Chain. Leave launch_tokens blank to use all of them. Before
   sending anything, the run checks each one's symbol and decimals on-chain.
 - The Agent run can't reach these networks; it stays on the test networks. The Volume report
   reads them too, and only reads.
 
-The run's summary lists the addresses with links to Arbiscan or Robinhood Chain's explorer.
+The run's summary lists the addresses with links to Arbiscan, Robinhood Chain's explorer or BscScan.
 
 ### Live on mainnet
 

@@ -1,16 +1,16 @@
 # Deploys the post-quantum verifier and the vault factory, with AssetClaw's launch cap, to a REAL
-# network: Arbitrum One or Robinhood Chain. Uses real ETH. Runs only when someone taps
+# network: Arbitrum One, Robinhood Chain or BNB Chain. Uses real ETH, or real BNB on BNB Chain. Runs only when someone taps
 # "Run workflow" on GitHub and types "deploy to mainnet" in the confirm box.
 #
 # Uses its own secret, MAINNET_DEPLOYER_KEY: the private key of a new wallet made only for
-# deploying, holding a little ETH on the chain. That wallet gets no special power over the
+# deploying, holding a little ETH (BNB on BNB Chain) on the chain. That wallet gets no special power over the
 # factory or any vault. See "Deploy to mainnet" in the README.
 #
 # The launch cap is required, at most $100,000, and fixed in the factory for good. Its stablecoins
 # must be ones listed in agent/scripts/networks.ts; blank means all of them for the network
-# (USDC and USDT0 on Arbitrum One, USDG on Robinhood Chain).
+# (USDC and USDT0 on Arbitrum One, USDG on Robinhood Chain, USDT on BNB Chain).
 
-name: Deploy to mainnet (real ETH)
+name: Deploy to mainnet (real ETH or BNB)
 
 on:
   workflow_dispatch:
@@ -22,11 +22,12 @@ on:
         options:
           - arbitrum-one
           - robinhood
+          - bsc
       launch_cap:
         description: "Launch cap in whole dollars, fixed for good (for example 500 or 5000). Required."
         required: true
       launch_tokens:
-        description: "Stablecoins the cap counts, comma-separated. Blank: USDC and USDT0 on Arbitrum One, USDG on Robinhood Chain."
+        description: "Stablecoins the cap counts, comma-separated. Blank: USDC and USDT0 on Arbitrum One, USDG on Robinhood Chain, USDT on BNB Chain."
         required: false
         default: ""
       verifier_address:
@@ -34,7 +35,7 @@ on:
         required: false
         default: ""
       confirm:
-        description: 'Type "deploy to mainnet" to confirm. This spends real ETH.'
+        description: 'Type "deploy to mainnet" to confirm. This spends real ETH or BNB.'
         required: true
 
 permissions:
@@ -65,6 +66,7 @@ jobs:
           case "$NETWORK" in
             arbitrum-one) rpc=https://arb1.arbitrum.io/rpc; want=0xa4b1 ;;
             robinhood) rpc=https://rpc.mainnet.chain.robinhood.com; want=0x1237 ;;
+            bsc) rpc=https://bsc-dataseed.bnbchain.org; want=0x38 ;;
             *) echo "::error::Unknown network $NETWORK."; exit 1 ;;
           esac
           got=$(curl -sS --fail -X POST -H 'content-type: application/json' \

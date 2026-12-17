@@ -6,7 +6,7 @@
 // words in MAINNET_CONFIRM. The Agent run and the Volume report never see them.
 
 import type { Address, Chain } from "viem";
-import { arbitrum, arbitrumSepolia, bscTestnet, robinhood, robinhoodTestnet } from "viem/chains";
+import { arbitrum, arbitrumSepolia, bsc, bscTestnet, robinhood, robinhoodTestnet } from "viem/chains";
 
 export interface TestNetwork {
   chain: Chain;
@@ -108,6 +108,24 @@ export const MAINNETS: Record<string, TestNetwork> = {
     stablecoins: [
       // Paxos's USDG, from docs.robinhood.com/chain/contracts.
       { symbol: "USDG", address: "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168", decimals: 6 },
+    ],
+  },
+  bsc: {
+    chain: bsc,
+    name: "BNB Chain",
+    rpcUrl: "https://bsc-dataseed.bnbchain.org",
+    explorer: "https://bscscan.com",
+    coin: "BNB on BNB Chain",
+    secret: "MAINNET_DEPLOYER_KEY",
+    minToStart: "0.005",
+    minToDeploy: "0.003",
+    runGas: 32_000_000n,
+    faucetHint: "Send a little BNB on BNB Chain to the deploy wallet, then run again.",
+    mainnet: true,
+    stablecoins: [
+      // Tether's USDT on BNB Chain (Binance-Peg), the token Hinkal's shielded pool pays out.
+      // It has 18 decimals here, not 6.
+      { symbol: "USDT", address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 },
     ],
   },
 };

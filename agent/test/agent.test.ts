@@ -332,6 +332,8 @@ describe("mainnet deploy guards", () => {
     assert.match(pickNetwork("robinhood", false) as string, /real network/);
     assert.equal((pickNetwork("arbitrum-one", true) as { chain: { id: number } }).chain.id, 42161);
     assert.equal((pickNetwork("robinhood", true) as { chain: { id: number } }).chain.id, 4663);
+    assert.match(pickNetwork("bsc", false) as string, /real network/);
+    assert.equal((pickNetwork("bsc", true) as { chain: { id: number } }).chain.id, 56);
     assert.equal((pickNetwork("arbitrum-sepolia", false) as { mainnet?: boolean }).mainnet, undefined);
     assert.ok(mainnetConfirmed(" Deploy to Mainnet "));
     assert.ok(!mainnetConfirmed("yes"));
@@ -350,5 +352,8 @@ describe("mainnet deploy guards", () => {
     const rh = pickNetwork("robinhood", true) as Exclude<ReturnType<typeof pickNetwork>, string>;
     assert.equal(mainnetLaunchProblem(rh, 500n * d, [usdg]), undefined);
     assert.match(mainnetLaunchProblem(rh, 500n * d, [usdc]) ?? "", /isn't one of the stablecoins/);
+    const bnb = pickNetwork("bsc", true) as Exclude<ReturnType<typeof pickNetwork>, string>;
+    assert.equal(mainnetLaunchProblem(bnb, 500n * d, ["0x55d398326f99059fF775485246999027B3197955"]), undefined);
+    assert.match(mainnetLaunchProblem(bnb, 500n * d, [usdc]) ?? "", /isn't one of the stablecoins/);
   });
 });
