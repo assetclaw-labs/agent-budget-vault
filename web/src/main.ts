@@ -85,6 +85,8 @@ const st: {
   launches: Record<string, { cap: bigint; tokens: Address[] }>;
   busy?: string;
   notices: Notice[];
+  /** On BNB Chain, the open vault's private payout list fingerprint (zero when none is set). */
+  listRoot?: Hex;
 } = { net: startNetwork(), blobOk: false, versions: {}, launches: {}, notices: [] };
 
 // ------------------------------------------------------------------ helpers
@@ -273,6 +275,14 @@ async function lookUp() {
     }
   }
   st.vault = await loadVault(client, st.vaultAddr, st.createdBlock, savedTokens(), st.net.calls ?? []);
+  st.listRoot = undefined;
+  if (st.net.chain.id === 56) {
+    try {
+      st.listRoot = (await client.readContract({ address: st.vaultAddr, abi: vaultAbi, functionName: "privateRecipientsRoot" })) as Hex;
+    } catch {
+      st.listRoot = undefined;
+    }
+  }
 }
 
 async function run(label: string, fn: () => Promise<void>) {
@@ -578,6 +588,15 @@ const actions: Record<string, [string, Handler]> = {
       if (value <= 0n) throw new Error("Enter an amount above zero.");
       const r = await ownerAct("withdraw", [token, value]);
       notice("ok", `Withdrew ${f.get("amount")} ${t.symbol} to ${short(vault.withdrawTo)}.`, r.hash);
+    },
+  ],
+  "set-list-root": [
+    "Setting the private payout list fingerprint. Confirm in your wallet…",
+    async (f) => {
+      const fp = String(f.get("listRoot") ?? "").trim();
+      if (!/^0x[0-9a-fA-F]{64}$/.test(fp)) throw new Error("The fingerprint should be 0x and 64 letters or numbers, as the private payouts page shows it.");
+      const r = await ownerAct("setPrivateRecipientsRoot", [fp as Hex]);
+      notice("ok", r.queued ? `Fingerprint saved. It waits 48 hours, then you run it from "Changes waiting".` : "Fingerprint set.");
     },
   ],
   "add-agent": [
@@ -978,6 +997,26 @@ function callTicks() {
 }
 
 /** What agents may call through the vault, and buttons to allow the contracts this page knows. */
+/** BNB Chain only: the fingerprint of the private payout list that agents pay through Hinkal. */
+function listRootSection(canAct: boolean) {
+  if (st.net.chain.id !== 56 || st.listRoot === undefined) return "";
+  const set = !/^0x0+$/.test(st.listRoot);
+  return `<h3>Private payout list</h3>
+    ${
+      set
+        ? `<p>Fingerprint <span class="mono">${esc(st.listRoot)}</span></p>`
+        : `<p class="warn">No fingerprint set yet, so agents can't make private payouts through Hinkal.</p>`
+    }
+    ${
+      canAct
+        ? `<details><summary>${set ? "Change" : "Set"} the fingerprint</summary><form data-action="set-list-root">
+      <label>Private payout list fingerprint</label><input name="listRoot" placeholder="0x…" autocomplete="off" required />
+      <p class="muted">Make it on the <a href="https://assetclaw-labs.github.io/bnb-private-payouts/#try">private payouts page</a>. Setting or changing it waits 48 hours, like other changes that let agents pay more wallets.</p>
+      ${submit(set ? "Change fingerprint" : "Set fingerprint")}</form></details>`
+        : ""
+    }`;
+}
+
 function callsSection(v: VaultView, canAct: boolean) {
   const rows = v.calls
     .map((c) => {
@@ -1138,6 +1177,7 @@ function vaultCards() {
         : `<p class="muted">Agents can pay no wallet yet.</p>`
     }
     ${callsSection(v, canAct)}
+    ${listRootSection(canAct)}
     ${
       canAct
         ? `<details><summary>Add an agent or change its budget</summary><form data-action="add-agent">
