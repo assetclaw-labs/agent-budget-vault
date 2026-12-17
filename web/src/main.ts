@@ -216,6 +216,18 @@ async function ownerAct(name: Parameters<typeof encodeAction>[0], args: readonly
   });
 }
 
+/** A pasted fingerprint: 0x and 64 hex characters, found inside whatever came with it on a phone paste. */
+function readFingerprint(raw: FormDataEntryValue | null): Hex | undefined {
+  const text = String(raw ?? "").replace(/[\s\u200b-\u200d\ufeff]/g, "");
+  if (!text) return undefined;
+  const m = text.match(/0x[0-9a-fA-F]{64}/);
+  if (m) return m[0] as Hex;
+  const hex = (text.match(/[0-9a-fA-F]/g) ?? []).length - (text.includes("0x") ? 1 : 0);
+  throw new Error(
+    `That isn't a whole fingerprint. It should be 0x and then 64 letters or numbers; what you pasted has about ${hex}. Tap Copy fingerprint on the private payouts page and paste again.`,
+  );
+}
+
 /** An agent's budget from a form: agent, days, token, perPayment, perDay and wallets. */
 async function readBudgetForm(f: FormData, client: ReturnType<typeof io>["client"], now: number) {
   const agent = requireAddress(f.get("agent"), "The agent's wallet");
@@ -443,11 +455,8 @@ const actions: Record<string, [string, Handler]> = {
             ...setup,
           ];
           // The private payout list's fingerprint, for agents that pay through Hinkal on BNB Chain.
-          const fp = String(f.get("listRoot") ?? "").trim();
-          if (fp) {
-            if (!/^0x[0-9a-fA-F]{64}$/.test(fp)) throw new Error("The private list fingerprint must be 0x followed by 64 hex characters.");
-            setup.push(encodeAction("setPrivateRecipientsRoot", [fp as Hex]));
-          }
+          const fp = readFingerprint(f.get("listRoot"));
+          if (fp) setup.push(encodeAction("setPrivateRecipientsRoot", [fp]));
           firstToken = b.token;
         }
       }
@@ -593,9 +602,9 @@ const actions: Record<string, [string, Handler]> = {
   "set-list-root": [
     "Setting the private payout list fingerprint. Confirm in your wallet…",
     async (f) => {
-      const fp = String(f.get("listRoot") ?? "").trim();
-      if (!/^0x[0-9a-fA-F]{64}$/.test(fp)) throw new Error("The fingerprint should be 0x and 64 letters or numbers, as the private payouts page shows it.");
-      const r = await ownerAct("setPrivateRecipientsRoot", [fp as Hex]);
+      const fp = readFingerprint(f.get("listRoot"));
+      if (!fp) throw new Error("Paste the fingerprint first.");
+      const r = await ownerAct("setPrivateRecipientsRoot", [fp]);
       notice("ok", r.queued ? `Fingerprint saved. It waits 48 hours, then you run it from "Changes waiting".` : "Fingerprint set.");
     },
   ],
@@ -613,11 +622,8 @@ const actions: Record<string, [string, Handler]> = {
       for (const w of wallets)
         if (!vault.recipients.includes(w))
           steps.push({ what: `approve wallet ${short(w)}`, name: "setRecipientAllowed", args: [w, true] });
-      const fp = String(f.get("listRoot") ?? "").trim();
-      if (fp) {
-        if (!/^0x[0-9a-fA-F]{64}$/.test(fp)) throw new Error("The fingerprint should be 0x and 64 letters or numbers, as the private payouts page shows it.");
-        steps.push({ what: "set the private payout list fingerprint", name: "setPrivateRecipientsRoot", args: [fp as Hex] });
-      }
+      const fp = readFingerprint(f.get("listRoot"));
+      if (fp) steps.push({ what: "set the private payout list fingerprint", name: "setPrivateRecipientsRoot", args: [fp] });
 
       let waiting = 0;
       for (const [i, s] of steps.entries()) {
