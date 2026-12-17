@@ -446,11 +446,11 @@ const actions: Record<string, [string, Handler]> = {
         storeBackup(key.backup);
       }
       if (st.vaultAddr && firstToken) saveToken(firstToken);
-      const works = [firstToken ? "the agent's budget" : "", ...calls.map((c) => c.name)].filter(Boolean).join(" and ");
+      const ready = [firstToken ? "the agent's budget" : "", ...calls.map((c) => c.name)].filter(Boolean);
       notice(
         "ok",
-        works
-          ? `Vault created, and ${works} ${firstToken || calls.length > 1 ? "work" : "works"} now. Save the backup file again: it now names your vault.`
+        ready.length
+          ? `Vault created, and ${ready.join(" and ")} ${ready.length > 1 ? "work" : "works"} now. Save the backup file again: it now names your vault.`
           : "Vault created. Save the backup file again: it now names your vault.",
         hash,
       );
