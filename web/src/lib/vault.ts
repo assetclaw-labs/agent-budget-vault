@@ -176,7 +176,8 @@ export function dollars(v: bigint): string {
   const cents = v / 10n ** 16n;
   const whole = cents / 100n;
   const rest = cents % 100n;
-  return rest === 0n ? `$${whole}` : `$${whole}.${rest.toString().padStart(2, "0")}`;
+  const w = whole.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return rest === 0n ? `$${w}` : `$${w}.${rest.toString().padStart(2, "0")}`;
 }
 
 /** An amount of a token with `decimals`, in dollars with 18 decimals (one dollar a token). */

@@ -16,6 +16,8 @@ describe("launch cap on the page", () => {
     assert.equal(dollars(500n * 10n ** 18n), "$500");
     assert.equal(dollars(49_950n * 10n ** 16n), "$499.50");
     assert.equal(dollars(toDollars(1_250_000n, 6)), "$1.25");
+    assert.equal(dollars(6_000n * 10n ** 18n), "$6,000");
+    assert.equal(dollars(1_234_567n * 10n ** 18n + 5n * 10n ** 16n), "$1,234,567.05");
   });
   it("lets a deposit through up to the cap, in any launch stablecoin", () => {
     assert.equal(launchDepositProblem(capped(0n), USDC, 500_000_000n, 6, symbols), undefined);
