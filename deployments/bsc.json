@@ -1,0 +1,26 @@
+{
+  "network": "BNB Chain",
+  "chainId": 56,
+  "verifier": "0x4cc9c298C34508Ff362dC32857EA69c83d647cCE",
+  "keccakHelper": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
+  "mlDsa44Verifier": "0x703fCeaAEad374634B27f0C8bf7a8742Dc8604bb",
+  "demoOwnerKeyBlob": "0xBC35561B658BA64564579678b9DD837144A31999",
+  "factory": "0xA98387614A25F42Cb5C296F0EB0D1B03577E68a3",
+  "factoryVersion": 3,
+  "launchCapDollars": "500",
+  "launchTokens": [
+    "0x55d398326f99059fF775485246999027B3197955"
+  ],
+  "launchTokenNames": {
+    "0x55d398326f99059fF775485246999027B3197955": "USDT"
+  },
+  "demoVault": "0x4e3B6b5ad556fd6a29A2CFecc2aA3F4Be5449B4E",
+  "ownerActionTx": "0xf81441177d853d9d0aab604ea7aa6ff0c83f48705d0d73dec1ee652ce8da28e7",
+  "ownerActionGas": "1331385",
+  "verifierVectors": "8/8",
+  "deployedAt": "2026-12-17",
+  "deployedBy": "Deploy to mainnet workflow, run 3, commit 0bed751",
+  "note": "Real network. Copied from the run's log. The factory has AssetClaw's $500 launch cap: agents can spend only while a vault holds at most $500 of USDT. It has no admin key, and the deploy wallet has no power over it. Not yet reviewed by an outside auditor.",
+  "fromBlock": 139937650,
+  "fromBlockNote": "A BNB Chain block read about ten minutes before the deploy run, so no vault of this factory is older."
+}

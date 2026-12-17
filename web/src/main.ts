@@ -934,7 +934,7 @@ function keyCard() {
   const onNet = st.conn
     ? blob && st.blobOk
       ? `<p class="ok">Your key is on ${esc(st.net.name)} at ${addr(blob)}.</p>`
-      : `<p class="warn">Your key isn't on ${esc(st.net.name)} yet. Putting it there is one large transaction (about 13 million gas, paid in ${st.net.mainnet ? "ETH" : "test ETH"}).</p>${btn("deploy-blob", `Put key on ${st.net.name}`, { cls: "primary" })}`
+      : `<p class="warn">Your key isn't on ${esc(st.net.name)} yet. Putting it there is one large transaction (about 13 million gas, paid in ${st.net.mainnet ? "" : "test "}${esc(st.net.chain.nativeCurrency.symbol)}).</p>${btn("deploy-blob", `Put key on ${st.net.name}`, { cls: "primary" })}`
     : "";
   const saved = backupSaved()
     ? `<p class="ok">Backup saved.</p>`

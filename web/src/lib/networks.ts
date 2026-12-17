@@ -3,9 +3,10 @@
 // factory by a link.
 
 import { type Address, type Chain, defineChain, getAddress } from "viem";
-import { arbitrum, arbitrumSepolia, robinhood, robinhoodTestnet } from "viem/chains";
+import { arbitrum, arbitrumSepolia, bsc, robinhood, robinhoodTestnet } from "viem/chains";
 import arbOne from "../../../deployments/arbitrum-one.json";
 import arbSepolia from "../../../deployments/arbitrum-sepolia.json";
+import bscMainnet from "../../../deployments/bsc.json";
 import rhTestnet from "../../../deployments/robinhood-testnet.json";
 import rhMainnet from "../../../deployments/robinhood.json";
 import { ASSETCLAW_BRIDGE, type KnownCall } from "./calls.ts";
@@ -89,6 +90,18 @@ export const NETWORKS: Network[] = [
     mainnet: true,
     tokenNames: names(rhMainnet.launchTokenNames),
     calls: [ASSETCLAW_BRIDGE],
+  },
+  {
+    id: "bsc",
+    name: "BNB Chain",
+    chain: bsc,
+    rpcUrl: "https://bsc-rpc.publicnode.com",
+    explorer: "https://bscscan.com",
+    factory: getAddress(bscMainnet.factory),
+    fromBlock: BigInt(bscMainnet.fromBlock),
+    faucetHint: "Gas is paid in real BNB on BNB Chain.",
+    mainnet: true,
+    tokenNames: names(bscMainnet.launchTokenNames),
   },
 ];
 
