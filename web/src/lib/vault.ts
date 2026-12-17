@@ -356,3 +356,25 @@ export function describeAction(action: Hex, tokens: Record<Address, TokenInfo>):
       return d.functionName;
   }
 }
+
+/** "in 47 h 59 min", rounded up to the minute so it never reads "60 min". */
+export function waitText(seconds: number): string {
+  if (seconds <= 0) return "now";
+  const mins = Math.ceil(seconds / 60);
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  if (mins > 48 * 60) return `in ${Math.round(mins / 1440)} days`;
+  if (h > 0) return m ? `in ${h} h ${m} min` : `in ${h} h`;
+  return `in ${m} min`;
+}
+
+/**
+ * Whether saving a budget must (re)set the agent itself. Changing only an active agent's limits
+ * keeps its end date when the form's date is within a day of it, so the save doesn't also queue
+ * a 48-hour "extend the agent" change for a few minutes' difference.
+ */
+export function agentNeedsSet(existing: Pick<AgentView, "active" | "expiry"> | undefined, expiry: bigint): boolean {
+  if (!existing?.active) return true;
+  const diff = Number(expiry) - existing.expiry;
+  return Math.abs(diff) >= 86_400;
+}

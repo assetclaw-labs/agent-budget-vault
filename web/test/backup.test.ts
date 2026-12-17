@@ -6,7 +6,7 @@ import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { keccak256 } from "viem";
 import { decryptSeed, encryptSeed, parseBackup, withAddresses } from "../src/lib/backup.ts";
 import { blobOn, newSeed, openKey, vaultKeyOn } from "../src/lib/key.ts";
-import { describeAction } from "../src/lib/vault.ts";
+import { agentNeedsSet, describeAction, waitText } from "../src/lib/vault.ts";
 import { encodeAction } from "../../agent/src/owner.ts";
 import { evmVaultKey, isDegenerateKey } from "../../agent/src/pqblob.ts";
 
@@ -90,5 +90,26 @@ describe("waiting changes", () => {
     assert.equal(describeAction(encodeAction("setRecipientAllowed", [BLOB, true]), tokens), "Approve wallet 0x1111…1111");
     assert.equal(describeAction(encodeAction("unpause", []), tokens), "Unpause");
     assert.equal(describeAction("0x12345678", tokens), "A change this page can't read");
+  });
+});
+
+describe("waiting times and budget saves", () => {
+  it("never says 60 min", () => {
+    assert.equal(waitText(48 * 3600 - 1), "in 48 h");
+    assert.equal(waitText(48 * 3600 - 61), "in 47 h 59 min");
+    assert.equal(waitText(3600), "in 1 h");
+    assert.equal(waitText(59), "in 1 min");
+    assert.equal(waitText(0), "now");
+    assert.equal(waitText(5 * 86400), "in 5 days");
+  });
+
+  it("changing an active agent's limits doesn't also re-add the agent", () => {
+    const now = 1_800_000_000;
+    const agent = { active: true, expiry: now + 30 * 86400 };
+    assert.equal(agentNeedsSet(agent, BigInt(agent.expiry + 11 * 60)), false, "same 30 days, a few minutes later");
+    assert.equal(agentNeedsSet(agent, BigInt(agent.expiry + 30 * 86400)), true, "a real extension");
+    assert.equal(agentNeedsSet(agent, BigInt(agent.expiry - 20 * 86400)), true, "a real shortening");
+    assert.equal(agentNeedsSet({ active: false, expiry: 0 }, BigInt(now + 86400)), true);
+    assert.equal(agentNeedsSet(undefined, BigInt(now + 86400)), true);
   });
 });

@@ -32,6 +32,7 @@ import {
 import { NETWORKS, type Network, TEST_USD_GIFT, addressLink, localNetwork, txLink } from "./lib/networks.ts";
 import {
   type VaultView,
+  agentNeedsSet,
   amount,
   factoryVersion,
   loadVault,
@@ -39,6 +40,7 @@ import {
   tokenInfo,
   vaultCreatedBlock,
   vaultOf,
+  waitText as wait,
 } from "./lib/vault.ts";
 import { type Connection, clients, connect, hasWallet, switchTo } from "./lib/wallet.ts";
 
@@ -85,12 +87,6 @@ function when(ts: number) {
   });
 }
 
-function wait(seconds: number) {
-  if (seconds <= 0) return "now";
-  const h = Math.floor(seconds / 3600);
-  const m = Math.ceil((seconds % 3600) / 60);
-  return h >= 48 ? `in ${Math.round(h / 24)} days` : h > 0 ? `in ${h} h ${m} min` : `in ${m} min`;
-}
 
 function link(text: string, href: string) {
   return href ? `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(text)}</a>` : esc(text);
@@ -547,8 +543,7 @@ const actions: Record<string, [string, Handler]> = {
 
       const steps: { what: string; name: Parameters<typeof encodeAction>[0]; args: readonly unknown[] }[] = [];
       const existing = vault.agents.find((a) => a.address === agent);
-      if (!existing?.active || BigInt(existing.expiry) !== expiry)
-        steps.push({ what: "add the agent", name: "setAgent", args: [agent, expiry] });
+      if (agentNeedsSet(existing, expiry)) steps.push({ what: "add the agent", name: "setAgent", args: [agent, expiry] });
       steps.push({ what: "set its limits", name: "setTokenLimit", args: [agent, token, perPayment, perDay] });
       for (const w of wallets)
         if (!vault.recipients.includes(w))
