@@ -415,6 +415,10 @@ const actions: Record<string, [string, Handler]> = {
       let setup: Hex[] | undefined;
       let firstToken: Address | undefined;
       const calls = f.getAll("call").map((i) => st.net.calls?.[Number(i)]).filter((c) => !!c);
+      if (!String(f.get("agent") ?? "").trim() && (st.versions[st.net.factory] ?? 1n) >= 2n && !f.get("noAgent"))
+        throw new Error(
+          "You haven't given an agent its first budget. Fill it in now, because adding an agent after the vault is created waits 48 hours. To create the vault without one, tick the box above Create vault.",
+        );
       if (String(f.get("agent") ?? "").trim() || calls.length) {
         if ((st.versions[st.net.factory] ?? 1n) < 2n)
           throw new Error(`${st.net.name}'s vault factory is an older one that can't take a first budget. Leave the agent blank.`);
@@ -1023,8 +1027,8 @@ function setupCard() {
       <label>Guardian (optional): a second wallet that can pause and cancel, never spend</label><input name="guardian" placeholder="0x…" autocomplete="off" />
       ${
         (st.versions[st.net.factory] ?? 1n) >= 2n
-          ? `<details><summary>Give an agent its first budget now (optional)</summary>
-      <p class="muted">It works as soon as the vault is created, because the vault is still empty then. Any later change that gives an agent more waits 48 hours.</p>
+          ? `<details open><summary>Give an agent its first budget</summary>
+      <p class="warn">Fill this in now. It works as soon as the vault is created, because the vault is still empty then. Adding an agent, a wallet or a higher limit after that waits 48 hours.</p>
       <label>Agent's wallet</label><input name="agent" placeholder="0x…" autocomplete="off" />
       <label>Days the agent may spend</label><input name="days" inputmode="numeric" value="30" />
       <label>Token it spends</label><input name="token" placeholder="0x…" autocomplete="off"${tokenListAttr()}${st.net.testToken ? ` value="${esc(st.net.testToken)}"` : ""} />${tokenList()}
@@ -1035,7 +1039,8 @@ function setupCard() {
           ? `<label>Private payout list fingerprint (optional, for private payouts through Hinkal)</label><input name="listRoot" placeholder="0x…" autocomplete="off" />
       <p class="muted">Make it on the <a href="https://assetclaw-labs.github.io/bnb-private-payouts/#try">private payouts page</a>. Only this fingerprint goes on-chain, never the wallets on the list.</p>`
           : ""
-      }${callTicks()}</details>`
+      }${callTicks()}</details>
+      <label class="tick"><input type="checkbox" name="noAgent" /> Create the vault without an agent for now. I know adding one later waits 48 hours.</label>`
           : ""
       }
       ${why ? `<p class="warn">${esc(why)}</p>` : ""}

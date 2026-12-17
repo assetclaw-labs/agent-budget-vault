@@ -223,6 +223,10 @@ async function main() {
     assert.match(dl.suggestedFilename(), /^assetclaw-key-backup-[0-9a-f]{8}\.json$/);
 
     await page.locator('form[data-action="create-vault"] input[name="guardian"]').fill(GUARDIAN);
+    // Without an agent, the page asks you to say you know a later agent waits 48 hours.
+    await page.getByRole("button", { name: "Create vault" }).click();
+    await page.getByText("You haven't given an agent its first budget.").waitFor();
+    await page.locator('form[data-action="create-vault"] input[name="noAgent"]').check();
     await page.getByRole("button", { name: "Create vault" }).click();
     await done(page, "Vault created");
     await page.getByText("You own this vault.").waitFor();
@@ -365,7 +369,7 @@ async function main() {
     await done(p3, "Your key is on Local test chain");
     await Promise.all([p3.waitForEvent("download"), p3.getByRole("button", { name: "Download backup file" }).click()]);
     await done(p3, "Backup file saved");
-    await openDetails(p3, "Give an agent its first budget now (optional)");
+    // The first-budget section is open from the start.
     const c = p3.locator('form[data-action="create-vault"]');
     assert.equal(await c.locator('input[name="token"]').inputValue(), token, "test tUSD is filled in");
     await c.locator('input[name="agent"]').fill(AGENT);
