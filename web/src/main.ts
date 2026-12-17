@@ -590,6 +590,11 @@ const actions: Record<string, [string, Handler]> = {
       for (const w of wallets)
         if (!vault.recipients.includes(w))
           steps.push({ what: `approve wallet ${short(w)}`, name: "setRecipientAllowed", args: [w, true] });
+      const fp = String(f.get("listRoot") ?? "").trim();
+      if (fp) {
+        if (!/^0x[0-9a-fA-F]{64}$/.test(fp)) throw new Error("The fingerprint should be 0x and 64 letters or numbers, as the private payouts page shows it.");
+        steps.push({ what: "set the private payout list fingerprint", name: "setPrivateRecipientsRoot", args: [fp as Hex] });
+      }
 
       let waiting = 0;
       for (const [i, s] of steps.entries()) {
@@ -1137,7 +1142,12 @@ function vaultCards() {
       <datalist id="vault-tokens">${Object.values(v.tokens).map((t) => `<option value="${esc(t.address)}">${esc(t.symbol)}</option>`).join("")}</datalist>
       <div class="row"><div><label>Most per payment</label><input name="perPayment" inputmode="decimal" required /></div>
       <div><label>Most per day</label><input name="perDay" inputmode="decimal" required /></div></div>
-      <label>Wallets it may pay (one per line)</label><textarea name="wallets" placeholder="0x…"></textarea>
+      <label>Wallets it may pay (one per line)</label><textarea name="wallets" placeholder="0x…"></textarea>${
+        st.net.chain.id === 56
+          ? `<label>Private payout list fingerprint (optional, for private payouts through Hinkal)</label><input name="listRoot" placeholder="0x…" autocomplete="off" />
+      <p class="muted">Make it on the <a href="https://assetclaw-labs.github.io/bnb-private-payouts/#try">private payouts page</a>. Only this fingerprint goes on-chain, never the wallets on the list.</p>`
+          : ""
+      }
       <p class="muted">New agents, higher limits and new wallets wait 48 hours before they work, so a stolen key can't drain the vault quickly. Lower limits work at once.</p>
       ${submit("Save budget")}</form></details>`
         : ""
