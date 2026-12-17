@@ -1,8 +1,10 @@
-// Deploys the post-quantum verifier (plain EVM, vault/contracts/pq) and the vault factory to a
-// test network, then checks both on-chain. Run by .github/workflows/deploy-sepolia.yml and
-// deploy-bsc-testnet.yml.
+// Deploys the post-quantum verifier (plain EVM, vault/contracts/pq) and the vault factory, then
+// checks both on-chain. Run by the test-network deploy workflows and by deploy-mainnet.yml.
 //
-//   NETWORK           arbitrum-sepolia (default), bsc-testnet or robinhood-testnet; see networks.ts
+//   NETWORK           arbitrum-sepolia (default), bsc-testnet or robinhood-testnet; see networks.ts.
+//                     arbitrum-one or robinhood only with CONFIRM_MAINNET (below)
+//   CONFIRM_MAINNET   must be "deploy to mainnet" for a real network. A mainnet factory needs a
+//                     launch cap, and its stablecoins must be ones listed in networks.ts
 //   DEPLOYER_KEY      key of a test-only wallet (from the repo secret; never printed)
 //   VERIFIER_ADDRESS  optional; an MlDsaEvmVerifier already deployed by an earlier run, to reuse
 //   LAUNCH_CAP        optional; AssetClaw's launch cap in whole dollars (blank or 0: none). Fixed for good
@@ -29,10 +31,10 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { type Vector, checkVerifier, deployFactoryAndCheck, parseLaunchRules, readArtifact } from "../src/deploy.ts";
 import { mlDsaSigner } from "../src/owner.ts";
-import { leastBalance, networkFromEnv } from "./networks.ts";
+import { leastBalance, mainnetConfirmed, mainnetLaunchProblem, networkFromEnv } from "./networks.ts";
 import { PK_SIZE, deployEvmVerifier, deployRawCode, evmVaultKey, prepareBlob, registerPqKeyFromSeed } from "../src/pqblob.ts";
 
-const net = networkFromEnv();
+const net = networkFromEnv({ allowMainnet: mainnetConfirmed(process.env.CONFIRM_MAINNET) });
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, "../..");
 
@@ -46,8 +48,13 @@ if (!key || !/^(0x)?[0-9a-fA-F]{64}$/.test(key)) fail("DEPLOYER_KEY is missing o
 const verifierEnv = process.env.VERIFIER_ADDRESS?.trim();
 if (verifierEnv && !/^0x[0-9a-fA-F]{40}$/.test(verifierEnv)) fail("VERIFIER_ADDRESS isn't an address.");
 const rpcUrl = process.env.RPC_URL || net.rpcUrl;
-const launch = parseLaunchRules(process.env.LAUNCH_CAP, process.env.LAUNCH_TOKENS);
+// On mainnet, a blank token list means every stablecoin listed for the network.
+const tokensText =
+  process.env.LAUNCH_TOKENS?.trim() || (net.mainnet ? (net.stablecoins ?? []).map((t) => t.address).join(",") : "");
+const launch = parseLaunchRules(process.env.LAUNCH_CAP, tokensText);
 if (typeof launch === "string") fail(launch);
+const launchProblem = mainnetLaunchProblem(net, launch.cap, launch.tokens);
+if (launchProblem) fail(launchProblem);
 
 const transport = http(rpcUrl);
 const client = createPublicClient({ chain: net.chain, transport }) as PublicClient;
@@ -62,6 +69,29 @@ const least = await leastBalance(net, net.minToDeploy, () => client.getGasPrice(
 if (balance < least.wei) fail(`The deployer needs at least ${formatEther(least.wei)} ${net.coin}${least.why} for this step.`);
 
 const vaultDir = path.join(root, "vault");
+
+// On mainnet, check each stablecoin on-chain before sending anything: it must be there, with the
+// symbol and decimals listed for it.
+if (net.mainnet) {
+  const meta = [
+    { type: "function", name: "symbol", stateMutability: "view", inputs: [], outputs: [{ type: "string" }] },
+    { type: "function", name: "decimals", stateMutability: "view", inputs: [], outputs: [{ type: "uint8" }] },
+  ] as const;
+  for (const t of launch.tokens) {
+    const want = (net.stablecoins ?? []).find((x) => x.address.toLowerCase() === t.toLowerCase());
+    const [symbol, decimals] = await Promise.all([
+      client.readContract({ address: t, abi: meta, functionName: "symbol" }).catch(() => undefined),
+      client.readContract({ address: t, abi: meta, functionName: "decimals" }).catch(() => undefined),
+    ]);
+    // Tether writes its T as the tugrik sign in USD\u20ae0; compare with a plain T either way.
+    const plain = (x: string | undefined) => x?.replace(/\u20ae/g, "T");
+    if (!want || plain(symbol) !== plain(want.symbol) || decimals !== want.decimals) {
+      fail(`${t} reports ${symbol ?? "no symbol"} with ${decimals ?? "no"} decimals, not ${want?.symbol} with ${want?.decimals}. Stopping before anything was sent.`);
+    }
+    console.log(`Launch stablecoin ${symbol} at ${t}: ${decimals} decimals, as expected.`);
+  }
+  console.log(`Mainnet deploy to ${net.name}, launch cap $${launch.cap / 10n ** 18n}. Confirmed with the typed words.`);
+}
 
 // 1. The verifier: reuse one from an earlier run, or deploy the Keccak helper, the ML-DSA-44
 //    verifier and the adapter the vault talks to.
@@ -161,7 +191,11 @@ ${inner ? `| ML-DSA-44 verifier (plain EVM) | ${link(inner)} |\n| Keccak helper 
 - The same action with a broken signature was refused.
 - The demo vault was created with one wallet already approved, live in the same transaction, and the signed action above removed it at once.
 
-Test network only. Nothing here holds real funds.
+${
+  net.mainnet
+    ? "Real network. The demo vault holds no money, and the deploy wallet has no special power over the factory or any vault made from it."
+    : "Test network only. Nothing here holds real funds."
+}
 `;
 if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
 else console.log(summary);

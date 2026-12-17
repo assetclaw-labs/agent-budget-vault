@@ -26,6 +26,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { hardhat } from "viem/chains";
 import { factoryAbi, vaultAbi } from "../src/abi.ts";
 import { deployFactoryAndCheck, parseLaunchRules } from "../src/deploy.ts";
+import { mainnetConfirmed, mainnetLaunchProblem, pickNetwork } from "../scripts/networks.ts";
 import { createServer } from "../src/mcp.ts";
 import {
   PQ_CONTEXT,
@@ -322,5 +323,32 @@ describe("launch cap settings for a deploy", () => {
     assert.match(parseLaunchRules("-1", usdc) as string, /whole number/);
     assert.match(parseLaunchRules("500", "0x12") as string, /isn't an address/);
     assert.match(parseLaunchRules("500", `${usdc},${usdc.toUpperCase().replace("0X", "0x")}`) as string, /twice/);
+  });
+});
+
+describe("mainnet deploy guards", () => {
+  it("keeps real networks away from scripts unless the deploy confirms", () => {
+    assert.match(pickNetwork("arbitrum-one", false) as string, /real network/);
+    assert.match(pickNetwork("robinhood", false) as string, /real network/);
+    assert.equal((pickNetwork("arbitrum-one", true) as { chain: { id: number } }).chain.id, 42161);
+    assert.equal((pickNetwork("robinhood", true) as { chain: { id: number } }).chain.id, 4663);
+    assert.equal((pickNetwork("arbitrum-sepolia", false) as { mainnet?: boolean }).mainnet, undefined);
+    assert.ok(mainnetConfirmed(" Deploy to Mainnet "));
+    assert.ok(!mainnetConfirmed("yes"));
+    assert.ok(!mainnetConfirmed(undefined));
+  });
+  it("needs a cap on mainnet, no bigger than $100,000, in listed stablecoins only", () => {
+    const arb = pickNetwork("arbitrum-one", true) as Exclude<ReturnType<typeof pickNetwork>, string>;
+    const usdc = "0xaf88d065e77c8cC2239327C5EDb3A432268e5831";
+    const usdt = "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9";
+    const usdg = "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168";
+    const d = 10n ** 18n;
+    assert.equal(mainnetLaunchProblem(arb, 500n * d, [usdc, usdt]), undefined);
+    assert.match(mainnetLaunchProblem(arb, 0n, []) ?? "", /needs a launch cap/);
+    assert.match(mainnetLaunchProblem(arb, 100_001n * d, [usdc]) ?? "", /at most/);
+    assert.match(mainnetLaunchProblem(arb, 500n * d, [usdg]) ?? "", /isn't one of the stablecoins/);
+    const rh = pickNetwork("robinhood", true) as Exclude<ReturnType<typeof pickNetwork>, string>;
+    assert.equal(mainnetLaunchProblem(rh, 500n * d, [usdg]), undefined);
+    assert.match(mainnetLaunchProblem(rh, 500n * d, [usdc]) ?? "", /isn't one of the stablecoins/);
   });
 });

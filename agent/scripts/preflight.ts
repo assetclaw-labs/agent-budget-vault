@@ -7,9 +7,10 @@
 
 import { type Hex, createPublicClient, formatEther, http, parseEther } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { leastBalance, networkFromEnv } from "./networks.ts";
+import { leastBalance, mainnetConfirmed, networkFromEnv } from "./networks.ts";
 
-const net = networkFromEnv();
+const net = networkFromEnv({ allowMainnet: mainnetConfirmed(process.env.CONFIRM_MAINNET) });
+const who = net.mainnet ? "Deploy wallet" : "Test wallet";
 
 function fail(msg: string): never {
   console.error(`::error::${msg}`);
@@ -26,10 +27,10 @@ const chainId = await client.getChainId();
 if (chainId !== net.chain.id) fail(`The RPC is on chain ${chainId}, not ${net.name} (${net.chain.id}). Stopping.`);
 
 const balance = await client.getBalance({ address: account.address });
-console.log(`Test wallet ${account.address} has ${formatEther(balance)} ${net.coin}.`);
+console.log(`${who} ${account.address} has ${formatEther(balance)} ${net.coin}.`);
 const min = process.env.MIN_ETH
   ? { wei: parseEther(process.env.MIN_ETH), why: "" }
   : await leastBalance(net, net.minToStart, () => client.getGasPrice(), parseEther);
 if (balance < min.wei)
-  fail(`The test wallet ${account.address} needs at least ${formatEther(min.wei)} ${net.coin}${min.why}. ${net.faucetHint}`);
+  fail(`The ${who.toLowerCase()} ${account.address} needs at least ${formatEther(min.wei)} ${net.coin}${min.why}. ${net.faucetHint}`);
 console.log(`Enough for a full run: needs ${formatEther(min.wei)} ${net.coin}${min.why}.`);
