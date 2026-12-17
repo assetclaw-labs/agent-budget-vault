@@ -1,0 +1,28 @@
+{
+  "name": "assetclaw-agent-budget-web",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "The Agent budget page: an owner makes a post-quantum key in the browser, creates a vault, adds AI agents with limits, watches spending and pauses it.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.ts",
+    "e2e": "node e2e/run.ts"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.8.0",
+    "viem": "2.58.13"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "playwright": "1.63.0",
+    "typescript": "6.0.2",
+    "vite": "7.3.8"
+  }
+}

@@ -9,5 +9,7 @@
   "ownerActionTx": "0x5c4a15e9132e0abd62fa9ee1fa8140bb454afcd2b1f1b106269b02f037ba6181",
   "ownerActionGas": "1451996",
   "deployedAt": "2026-12-16T19:08:37.442Z",
-  "deployedBy": "Deploy to Arbitrum Sepolia workflow, run 4, commit 9a95e2e"
+  "deployedBy": "Deploy to Arbitrum Sepolia workflow, run 4, commit 9a95e2e",
+  "fromBlock": 338236793,
+  "fromBlockNote": "Block of the factory's first VaultCreated event (the demo vault), found by the Volume report run on Dec 16, 2026."
 }

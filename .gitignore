@@ -7,3 +7,4 @@ cache/
 types/
 coverage/
 .tool-build/
+web/dist/

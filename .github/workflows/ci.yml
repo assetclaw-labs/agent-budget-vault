@@ -5,6 +5,8 @@
 #   rust    Stylus verifier tests: NIST, browser-library and Wycheproof cases
 #   slither static analysis; fails on a new High or Medium finding (docs/slither-reviewed.json)
 #   medusa  five minutes of fuzzing the vault's six safety rules
+#   web     the Agent budget page: typecheck, build, unit and flow tests, and a browser run
+#           against a local chain
 #
 # See SECURITY.md for what each one covers.
 
@@ -14,6 +16,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -145,3 +148,46 @@ jobs:
         run: |
           npm ci
           npm run fuzz:medusa
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            vault/package-lock.json
+            agent/package-lock.json
+            web/package-lock.json
+
+      - name: Build the contracts
+        working-directory: vault
+        run: |
+          npm ci
+          npx hardhat build
+
+      # The page imports the ABI and owner-key code from agent/src.
+      - name: Install the agent tools
+        working-directory: agent
+        run: npm ci
+
+      - name: Typecheck, build and test the page
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Install a browser for the page test
+        working-directory: web
+        run: npx playwright install --with-deps chromium
+
+      - name: Drive the page in a browser against a local chain
+        working-directory: web
+        run: npm run e2e

@@ -1,0 +1,347 @@
+// Reads a vault's state for the page: its settings from the contract, and its agents, approved
+// wallets, waiting changes and payments from its own events.
+
+import {
+  type Address,
+  type Hex,
+  type PublicClient,
+  decodeFunctionData,
+  erc20Abi,
+  formatUnits,
+  getAddress,
+  parseAbiItem,
+  parseEventLogs,
+  zeroAddress,
+} from "viem";
+import { factoryAbi, vaultAbi } from "../../../agent/src/abi.ts";
+import type { Network } from "./networks.ts";
+
+export interface TokenInfo {
+  address: Address;
+  symbol: string;
+  decimals: number;
+  balance: bigint;
+}
+
+export interface AgentView {
+  address: Address;
+  active: boolean;
+  expiry: number;
+  limits: { token: Address; perPayment: bigint; perDay: bigint; available: bigint }[];
+}
+
+export interface QueuedView {
+  id: Hex;
+  nonce: bigint;
+  eta: number;
+  action: Hex;
+  what: string;
+}
+
+export interface PaymentView {
+  time: number;
+  agent: Address;
+  token: Address;
+  amount: bigint;
+  to: Address;
+  kind: "direct" | "through contract";
+  txHash: Hex;
+}
+
+export interface VaultView {
+  address: Address;
+  owner: Address;
+  pqKeyHash: Hex;
+  withdrawTo: Address;
+  guardian: Address;
+  paused: boolean;
+  nonce: bigint;
+  recovery: { kind: "none" | "post-quantum key" | "wallet"; eta: number; value: Hex };
+  agents: AgentView[];
+  recipients: Address[];
+  calls: { target: Address; selector: Hex }[];
+  queued: QueuedView[];
+  payments: PaymentView[];
+  tokens: Record<Address, TokenInfo>;
+  createdBlock: bigint;
+  now: number;
+}
+
+const vaultCreated = parseAbiItem(
+  "event VaultCreated(address indexed owner, address indexed vault, address withdrawTo, address guardian)",
+);
+
+/** getLogs over a long range, in pieces small enough for public RPCs. */
+export async function getLogsSafe<T>(
+  read: (from: bigint, to: bigint) => Promise<T[]>,
+  fromBlock: bigint,
+  toBlock: bigint,
+  chunk = 500_000n,
+): Promise<T[]> {
+  const out: T[] = [];
+  let from = fromBlock;
+  while (from <= toBlock) {
+    const to = from + chunk - 1n > toBlock ? toBlock : from + chunk - 1n;
+    try {
+      out.push(...(await read(from, to)));
+      from = to + 1n;
+    } catch (e) {
+      if (chunk <= 1_000n) throw e;
+      chunk /= 4n;
+    }
+  }
+  return out;
+}
+
+export async function vaultOf(client: PublicClient, net: Network, owner: Address): Promise<Address | undefined> {
+  const v = await client.readContract({ address: net.factory, abi: factoryAbi, functionName: "vaultOf", args: [owner] });
+  return v === zeroAddress ? undefined : getAddress(v);
+}
+
+/** The block where the factory made this vault; undefined if this factory never made it. */
+export async function vaultCreatedBlock(client: PublicClient, net: Network, vault: Address) {
+  const latest = await client.getBlockNumber();
+  const logs = await getLogsSafe(
+    (fromBlock, toBlock) =>
+      client.getLogs({ address: net.factory, event: vaultCreated, args: { vault }, fromBlock, toBlock }),
+    net.fromBlock,
+    latest,
+  );
+  return logs[0]?.blockNumber;
+}
+
+export async function tokenInfo(client: PublicClient, token: Address, holder: Address): Promise<TokenInfo> {
+  const [symbol, decimals, balance] = await Promise.all([
+    client.readContract({ address: token, abi: erc20Abi, functionName: "symbol" }).catch(() => "token"),
+    client.readContract({ address: token, abi: erc20Abi, functionName: "decimals" }).catch(() => 18),
+    client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [holder] }).catch(() => 0n),
+  ]);
+  return { address: token, symbol: cleanSymbol(symbol), decimals, balance };
+}
+
+/** Token symbols come from the token contract, so anyone can set them: keep only plain characters. */
+export function cleanSymbol(s: string) {
+  return s.replace(/[^A-Za-z0-9._-]/g, "").slice(0, 12) || "token";
+}
+
+export async function loadVault(
+  client: PublicClient,
+  vault: Address,
+  createdBlock: bigint,
+  extraTokens: Address[] = [],
+): Promise<VaultView> {
+  const read = <N extends "owner" | "pqKeyHash" | "withdrawTo" | "guardian" | "paused" | "nonce">(functionName: N) =>
+    client.readContract({ address: vault, abi: vaultAbi, functionName } as never) as Promise<never>;
+  const latest = await client.getBlock();
+  const [owner, pqKeyHash, withdrawTo, guardian, paused, nonce, rec] = await Promise.all([
+    read("owner") as Promise<Address>,
+    read("pqKeyHash") as Promise<Hex>,
+    read("withdrawTo") as Promise<Address>,
+    read("guardian") as Promise<Address>,
+    read("paused") as Promise<boolean>,
+    read("nonce") as Promise<bigint>,
+    client.readContract({ address: vault, abi: vaultAbi, functionName: "recovery" }) as Promise<
+      readonly [number, bigint, Hex]
+    >,
+  ]);
+
+  const raw = await getLogsSafe(
+    (fromBlock, toBlock) => client.getLogs({ address: vault, fromBlock, toBlock }),
+    createdBlock,
+    latest.number,
+  );
+  const logs = parseEventLogs({ abi: vaultAbi, logs: raw });
+
+  const agentSet = new Set<Address>();
+  const pairs = new Map<string, { agent: Address; token: Address }>();
+  const recipients = new Set<Address>();
+  const calls = new Map<string, { target: Address; selector: Hex }>();
+  const tokens = new Set<Address>(extraTokens.map((t) => getAddress(t)));
+  const queuedEvents: { id: Hex; nonce: bigint; eta: number; action: Hex }[] = [];
+  const pays: (Omit<PaymentView, "time"> & { block: bigint })[] = [];
+
+  for (const l of logs) {
+    const a = l.args as Record<string, unknown>;
+    switch (l.eventName) {
+      case "AgentSet":
+      case "AgentRevoked":
+        agentSet.add(getAddress(a.agent as Address));
+        break;
+      case "TokenLimitSet": {
+        const agent = getAddress(a.agent as Address);
+        const token = getAddress(a.token as Address);
+        agentSet.add(agent);
+        tokens.add(token);
+        pairs.set(`${agent}|${token}`, { agent, token });
+        break;
+      }
+      case "RecipientAllowed":
+        recipients.add(getAddress(a.recipient as Address));
+        break;
+      case "CallAllowed": {
+        const target = getAddress(a.target as Address);
+        calls.set(`${target}|${a.selector}`, { target, selector: a.selector as Hex });
+        break;
+      }
+      case "ActionQueued":
+        queuedEvents.push({ id: a.id as Hex, nonce: a.nonce as bigint, eta: Number(a.eta), action: a.action as Hex });
+        break;
+      case "Withdrawn":
+        tokens.add(getAddress(a.token as Address));
+        break;
+      case "AgentPaid":
+        tokens.add(getAddress(a.token as Address));
+        pays.push({
+          block: l.blockNumber,
+          agent: getAddress(a.agent as Address),
+          token: getAddress(a.token as Address),
+          amount: a.amount as bigint,
+          to: getAddress(a.to as Address),
+          kind: "direct",
+          txHash: l.transactionHash,
+        });
+        break;
+      case "AgentCalled":
+        if ((a.spent as bigint) > 0n) {
+          tokens.add(getAddress(a.token as Address));
+          pays.push({
+            block: l.blockNumber,
+            agent: getAddress(a.agent as Address),
+            token: getAddress(a.token as Address),
+            amount: a.spent as bigint,
+            to: getAddress(a.target as Address),
+            kind: "through contract",
+            txHash: l.transactionHash,
+          });
+        }
+        break;
+    }
+  }
+
+  const tokenInfos: Record<Address, TokenInfo> = {};
+  await Promise.all([...tokens].map(async (t) => (tokenInfos[t] = await tokenInfo(client, t, vault))));
+
+  const agents = await Promise.all(
+    [...agentSet].map(async (address): Promise<AgentView> => {
+      const [active, expiry] = await client.readContract({
+        address: vault,
+        abi: vaultAbi,
+        functionName: "agents",
+        args: [address],
+      });
+      const limits = await Promise.all(
+        [...pairs.values()]
+          .filter((p) => p.agent === address)
+          .map(async ({ token }) => {
+            const [[perPayment, perDay], available] = await Promise.all([
+              client.readContract({ address: vault, abi: vaultAbi, functionName: "limits", args: [address, token] }),
+              client.readContract({ address: vault, abi: vaultAbi, functionName: "available", args: [address, token] }),
+            ]);
+            return { token, perPayment, perDay, available };
+          }),
+      );
+      return { address, active, expiry: Number(expiry), limits };
+    }),
+  );
+
+  const stillAllowed = await Promise.all(
+    [...recipients].map(async (r) =>
+      (await client.readContract({ address: vault, abi: vaultAbi, functionName: "allowedRecipients", args: [r] }))
+        ? r
+        : undefined,
+    ),
+  );
+  const callsAllowed = await Promise.all(
+    [...calls.values()].map(async (c) =>
+      (await client.readContract({
+        address: vault,
+        abi: vaultAbi,
+        functionName: "allowedCalls",
+        args: [c.target, c.selector],
+      }))
+        ? c
+        : undefined,
+    ),
+  );
+
+  const queued: QueuedView[] = [];
+  for (const q of queuedEvents) {
+    const [eta] = await client.readContract({ address: vault, abi: vaultAbi, functionName: "queued", args: [q.id] });
+    if (eta !== 0n) queued.push({ ...q, what: describeAction(q.action, tokenInfos) });
+  }
+
+  // Newest 20 payments, with their block times.
+  const recent = pays.slice(-20).reverse();
+  const times = new Map<bigint, number>();
+  for (const b of new Set(recent.map((p) => p.block))) {
+    times.set(b, Number((await client.getBlock({ blockNumber: b })).timestamp));
+  }
+
+  const kinds = ["none", "post-quantum key", "wallet"] as const;
+  return {
+    address: vault,
+    owner: getAddress(owner),
+    pqKeyHash,
+    withdrawTo: getAddress(withdrawTo),
+    guardian: getAddress(guardian),
+    paused,
+    nonce,
+    recovery: { kind: kinds[Number(rec[0])] ?? "none", eta: Number(rec[1]), value: rec[2] },
+    agents: agents.sort((x, y) => Number(y.active) - Number(x.active)),
+    recipients: stillAllowed.filter((r): r is Address => !!r),
+    calls: callsAllowed.filter((c): c is { target: Address; selector: Hex } => !!c),
+    queued: queued.sort((x, y) => x.eta - y.eta),
+    payments: recent.map(({ block, ...p }) => ({ ...p, time: times.get(block) ?? 0 })),
+    tokens: tokenInfos,
+    createdBlock,
+    now: Number(latest.timestamp),
+  };
+}
+
+export function short(a: string) {
+  return `${a.slice(0, 6)}…${a.slice(-4)}`;
+}
+
+export function amount(v: bigint, token: Address, tokens: Record<Address, TokenInfo>) {
+  const t = tokens[getAddress(token)];
+  return t ? `${formatUnits(v, t.decimals)} ${t.symbol}` : `${v} (raw units)`;
+}
+
+/** A plain description of a setting change, for the list of changes waiting 48 hours. */
+export function describeAction(action: Hex, tokens: Record<Address, TokenInfo>): string {
+  let d;
+  try {
+    d = decodeFunctionData({ abi: vaultAbi, data: action });
+  } catch {
+    return "A change this page can't read";
+  }
+  const a = (d.args ?? []) as readonly unknown[];
+  switch (d.functionName) {
+    case "setAgent":
+      return `Add agent ${short(a[0] as string)} until ${new Date(Number(a[1]) * 1000).toISOString().slice(0, 10)}`;
+    case "setTokenLimit":
+      return `Limit agent ${short(a[0] as string)} to ${amount(a[2] as bigint, a[1] as Address, tokens)} a payment and ${amount(a[3] as bigint, a[1] as Address, tokens)} a day`;
+    case "setRecipientAllowed":
+      return `${a[1] ? "Approve" : "Remove"} wallet ${short(a[0] as string)}`;
+    case "setCallAllowed":
+      return `${a[2] ? "Approve" : "Remove"} contract ${short(a[0] as string)} function ${a[1] as string}`;
+    case "setGuardian":
+      return `Set the guardian to ${short(a[0] as string)}`;
+    case "setWithdrawTo":
+      return `Send withdrawals to ${short(a[0] as string)}`;
+    case "setOwner":
+      return `Make ${short(a[0] as string)} the owner wallet`;
+    case "setPqKey":
+      return "Change the post-quantum key";
+    case "setPrivateRecipientsRoot":
+      return "Change the private payout list";
+    case "withdraw":
+      return `Withdraw ${amount(a[1] as bigint, a[0] as Address, tokens)}`;
+    case "unpause":
+      return "Unpause";
+    case "revokeAgent":
+      return `Revoke agent ${short(a[0] as string)}`;
+    default:
+      return d.functionName;
+  }
+}

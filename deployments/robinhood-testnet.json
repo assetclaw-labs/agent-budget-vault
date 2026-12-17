@@ -11,5 +11,7 @@
   "ownerActionGas": "1330447",
   "deployedAt": "2026-12-16",
   "deployedBy": "Deploy to Robinhood Chain testnet workflow, run 1, commit 86ebc97",
-  "note": "Copied from the run's log. Same deployer wallet and nonces as Arbitrum Sepolia, so the first contracts share addresses."
+  "note": "Copied from the run's log. Same deployer wallet and nonces as Arbitrum Sepolia, so the first contracts share addresses.",
+  "fromBlock": 165828922,
+  "fromBlockNote": "Block of the factory's first VaultCreated event (the demo vault), found by the Volume report run on Dec 16, 2026."
 }
