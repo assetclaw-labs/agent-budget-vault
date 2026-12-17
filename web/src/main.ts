@@ -419,6 +419,12 @@ const actions: Record<string, [string, Handler]> = {
             ...b.wallets.map((w) => encodeAction("setRecipientAllowed", [w, true])),
             ...setup,
           ];
+          // The private payout list's fingerprint, for agents that pay through Hinkal on BNB Chain.
+          const fp = String(f.get("listRoot") ?? "").trim();
+          if (fp) {
+            if (!/^0x[0-9a-fA-F]{64}$/.test(fp)) throw new Error("The private list fingerprint must be 0x followed by 64 hex characters.");
+            setup.push(encodeAction("setPrivateRecipientsRoot", [fp as Hex]));
+          }
           firstToken = b.token;
         }
       }
@@ -1010,7 +1016,12 @@ function setupCard() {
       <label>Token it spends</label><input name="token" placeholder="0x…" autocomplete="off"${tokenListAttr()}${st.net.testToken ? ` value="${esc(st.net.testToken)}"` : ""} />${tokenList()}
       <div class="row"><div><label>Most per payment</label><input name="perPayment" inputmode="decimal" /></div>
       <div><label>Most per day</label><input name="perDay" inputmode="decimal" /></div></div>
-      <label>Wallets it may pay (one per line)</label><textarea name="wallets" placeholder="0x…"></textarea>${callTicks()}</details>`
+      <label>Wallets it may pay (one per line)</label><textarea name="wallets" placeholder="0x…"></textarea>${
+        st.net.chain.id === 56
+          ? `<label>Private payout list fingerprint (optional, for private payouts through Hinkal)</label><input name="listRoot" placeholder="0x…" autocomplete="off" />
+      <p class="muted">Make it on the <a href="https://assetclaw-labs.github.io/bnb-private-payouts/#try">private payouts page</a>. Only this fingerprint goes on-chain, never the wallets on the list.</p>`
+          : ""
+      }${callTicks()}</details>`
           : ""
       }
       ${why ? `<p class="warn">${esc(why)}</p>` : ""}
