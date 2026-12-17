@@ -1,7 +1,8 @@
 # Agent budget page
 
-A web page for vault owners, on test networks only (Arbitrum Sepolia and Robinhood Chain
-testnet). Nothing here is audited. Don't use it with real funds.
+A web page for vault owners, on the test networks (Arbitrum Sepolia and Robinhood Chain testnet)
+and on the real ones (Arbitrum One and Robinhood Chain), where vaults have a $500 launch cap.
+Nothing here has had an outside review yet, so keep only small amounts on the real networks.
 
 What it does:
 

@@ -815,10 +815,38 @@ function submit(label: string, cls = "primary") {
   return `<button type="submit" class="${cls}"${st.busy ? " disabled" : ""}>${esc(label)}</button>`;
 }
 
+/** A token's name for people: tUSD on the test networks, the launch tokens' names on real ones. */
+function tokenName(t: string) {
+  if (t === st.net.testToken) return "tUSD (test token)";
+  return st.net.tokenNames?.[t as `0x${string}`] ?? short(t);
+}
+
+function launchCapText() {
+  const fl = st.launches[st.net.factory];
+  return fl && fl.cap > 0n ? `${dollars(fl.cap)} in ${fl.tokens.map(tokenName).join(", ")}` : "its launch cap";
+}
+
+/** Lets a token box offer this network's named tokens, so nobody has to type an address. */
+function tokenListAttr() {
+  return st.net.tokenNames ? ' list="known-tokens"' : "";
+}
+
+function tokenList() {
+  const n = st.net.tokenNames;
+  if (!n) return "";
+  const opts = Object.entries(n)
+    .map(([a, name]) => `<option value="${esc(a)}">${esc(name)}</option>`)
+    .join("");
+  return `<datalist id="known-tokens">${opts}</datalist><p class="muted">Tap the box to pick ${esc(Object.values(n).join(" or "))}.</p>`;
+}
+
 function networkCard() {
   const opts = nets
-    .map((n) => `<option value="${esc(n.id)}"${n === st.net ? " selected" : ""}>${esc(n.name)}</option>`)
+    .map((n) => `<option value="${esc(n.id)}"${n === st.net ? " selected" : ""}>${esc(n.name)}${n.mainnet ? " (real money)" : ""}</option>`)
     .join("");
+  const realNote = st.net.mainnet
+    ? `<p class="warn">Real money on ${esc(st.net.name)}. The contracts haven't had an outside review yet, so vaults here have a launch cap that stops agents spending once a vault holds more than ${esc(launchCapText())}.</p>`
+    : "";
   let wallet: string;
   if (!st.conn) {
     wallet = hasWallet()
@@ -833,7 +861,7 @@ function networkCard() {
   }
   return `<section class="card"><h2>Network and wallet</h2>
     <label for="net">Network</label><select id="net" data-change="network"${st.busy ? " disabled" : ""}>${opts}</select>
-    ${wallet}</section>`;
+    ${realNote}${wallet}</section>`;
 }
 
 function keyCard() {
@@ -869,7 +897,7 @@ function keyCard() {
   const onNet = st.conn
     ? blob && st.blobOk
       ? `<p class="ok">Your key is on ${esc(st.net.name)} at ${addr(blob)}.</p>`
-      : `<p class="warn">Your key isn't on ${esc(st.net.name)} yet. Putting it there is one large transaction (about 13 million gas, paid in test ETH).</p>${btn("deploy-blob", `Put key on ${st.net.name}`, { cls: "primary" })}`
+      : `<p class="warn">Your key isn't on ${esc(st.net.name)} yet. Putting it there is one large transaction (about 13 million gas, paid in ${st.net.mainnet ? "ETH" : "test ETH"}).</p>${btn("deploy-blob", `Put key on ${st.net.name}`, { cls: "primary" })}`
     : "";
   const saved = backupSaved()
     ? `<p class="ok">Backup saved.</p>`
@@ -896,7 +924,7 @@ function setupCard() {
   const fl = st.launches[st.net.factory];
   const capNote =
     fl && fl.cap > 0n
-      ? `<p class="muted">Vaults here have a launch cap: agents can spend only while the vault holds at most ${esc(dollars(fl.cap))}, in ${esc(fl.tokens.map((t) => (t === st.net.testToken ? "tUSD (test token)" : short(t))).join(", "))}. You can always withdraw.</p>`
+      ? `<p class="muted">Vaults here have a launch cap: agents can spend only while the vault holds at most ${esc(dollars(fl.cap))}, in ${esc(fl.tokens.map(tokenName).join(", "))}. You can always withdraw.</p>`
       : "";
   return `<section class="card"><h2>Create your vault</h2>
     <p class="muted">The vault holds the money your agents may spend. You own it with this wallet and your post-quantum key.</p>
@@ -910,7 +938,7 @@ function setupCard() {
       <p class="muted">It works as soon as the vault is created, because the vault is still empty then. Any later change that gives an agent more waits 48 hours.</p>
       <label>Agent's wallet</label><input name="agent" placeholder="0x…" autocomplete="off" />
       <label>Days the agent may spend</label><input name="days" inputmode="numeric" value="30" />
-      <label>Token it spends</label><input name="token" placeholder="0x…" autocomplete="off"${st.net.testToken ? ` value="${esc(st.net.testToken)}"` : ""} />
+      <label>Token it spends</label><input name="token" placeholder="0x…" autocomplete="off"${tokenListAttr()}${st.net.testToken ? ` value="${esc(st.net.testToken)}"` : ""} />${tokenList()}
       <div class="row"><div><label>Most per payment</label><input name="perPayment" inputmode="decimal" /></div>
       <div><label>Most per day</label><input name="perDay" inputmode="decimal" /></div></div>
       <label>Wallets it may pay (one per line)</label><textarea name="wallets" placeholder="0x…"></textarea></details>`
@@ -957,7 +985,7 @@ function vaultCards() {
     ${st.vaultAddr && !isOwner ? btn("my-vault", "Back to my vault") : ""}</section>`;
 
   const balances = Object.values(v.tokens);
-  const launchNames = v.launch ? v.launch.tokens.map((x) => v.tokens[x]?.symbol ?? short(x)).join(", ") : "";
+  const launchNames = v.launch ? v.launch.tokens.map((x) => v.tokens[x]?.symbol ?? tokenName(x)).join(", ") : "";
   const launchNote = !v.launch
     ? ""
     : v.launch.held > v.launch.cap
@@ -971,7 +999,7 @@ function vaultCards() {
         : `<p class="muted">No tokens yet.</p>`
     }
     <details><summary>Add money</summary><form data-action="deposit">
-      <label>Token address</label><input name="token" placeholder="0x…" autocomplete="off" required${st.net.testToken ? ` value="${esc(st.net.testToken)}"` : ""} />
+      <label>Token address</label><input name="token" placeholder="0x…" autocomplete="off" required${tokenListAttr()}${st.net.testToken ? ` value="${esc(st.net.testToken)}"` : ""} />${tokenList()}
       <label>Amount</label><input name="amount" inputmode="decimal" required />
       ${st.net.testToken ? `<p class="muted">Filled in with test tUSD. Change it to send another token.</p>` : ""}
       ${submit("Send to vault")}</form></details>

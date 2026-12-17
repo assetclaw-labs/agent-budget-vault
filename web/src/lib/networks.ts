@@ -1,10 +1,13 @@
-// The networks the page works on: test networks only. Factory addresses come from deployments/,
-// written from each deploy run, so the page can't be pointed at another factory by a link.
+// The networks the page works on: the test networks first, then the real ones. Factory addresses
+// come from deployments/, written from each deploy run, so the page can't be pointed at another
+// factory by a link.
 
 import { type Address, type Chain, defineChain, getAddress } from "viem";
-import { arbitrumSepolia, robinhoodTestnet } from "viem/chains";
+import { arbitrum, arbitrumSepolia, robinhood, robinhoodTestnet } from "viem/chains";
+import arbOne from "../../../deployments/arbitrum-one.json";
 import arbSepolia from "../../../deployments/arbitrum-sepolia.json";
-import robinhood from "../../../deployments/robinhood-testnet.json";
+import rhTestnet from "../../../deployments/robinhood-testnet.json";
+import rhMainnet from "../../../deployments/robinhood.json";
 
 export interface Network {
   id: string;
@@ -18,6 +21,14 @@ export interface Network {
   faucetHint: string;
   /** TestUsd (tUSD), the agent run's test token: anyone can mint it and it has no value. */
   testToken?: Address;
+  /** A real network: the money is real. */
+  mainnet?: boolean;
+  /** Names for the tokens a user is likely to use here (the launch tokens), by address. */
+  tokenNames?: Record<Address, string>;
+}
+
+function names(map: Record<string, string>): Record<Address, string> {
+  return Object.fromEntries(Object.entries(map).map(([a, n]) => [getAddress(a), n]));
 }
 
 /** Deployed by the agent runs at the same address on both test networks. */
@@ -43,10 +54,34 @@ export const NETWORKS: Network[] = [
     chain: robinhoodTestnet,
     rpcUrl: "https://rpc.testnet.chain.robinhood.com",
     explorer: "https://explorer.testnet.chain.robinhood.com",
-    factory: getAddress(robinhood.factory),
-    fromBlock: BigInt(robinhood.fromBlock),
+    factory: getAddress(rhTestnet.factory),
+    fromBlock: BigInt(rhTestnet.fromBlock),
     faucetHint: "Free test ETH comes from Robinhood Chain's testnet faucet.",
     testToken: TEST_USD,
+  },
+  {
+    id: "arbitrum-one",
+    name: "Arbitrum One",
+    chain: arbitrum,
+    rpcUrl: "https://arb1.arbitrum.io/rpc",
+    explorer: "https://arbiscan.io",
+    factory: getAddress(arbOne.factory),
+    fromBlock: BigInt(arbOne.fromBlock),
+    faucetHint: "Gas is paid in real ETH on Arbitrum One.",
+    mainnet: true,
+    tokenNames: names(arbOne.launchTokenNames),
+  },
+  {
+    id: "robinhood",
+    name: "Robinhood Chain",
+    chain: robinhood,
+    rpcUrl: "https://rpc.mainnet.chain.robinhood.com",
+    explorer: "https://robinhoodchain.blockscout.com",
+    factory: getAddress(rhMainnet.factory),
+    fromBlock: BigInt(rhMainnet.fromBlock),
+    faucetHint: "Gas is paid in real ETH on Robinhood Chain.",
+    mainnet: true,
+    tokenNames: names(rhMainnet.launchTokenNames),
   },
 ];
 

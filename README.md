@@ -118,9 +118,24 @@ real ETH, so it has its own guards:
 - Its stablecoins must be ones listed in [networks.ts](agent/scripts/networks.ts): USDC and USDT0
   on Arbitrum One, USDG on Robinhood Chain. Leave launch_tokens blank to use all of them. Before
   sending anything, the run checks each one's symbol and decimals on-chain.
-- The Agent run and the Volume report can't reach these networks; they stay on the test networks.
+- The Agent run can't reach these networks; it stays on the test networks. The Volume report
+  reads them too, and only reads.
 
 The run's summary lists the addresses with links to Arbiscan or Robinhood Chain's explorer.
+
+### Live on mainnet
+
+Deployed on Dec 17, 2026, with a $500 launch cap. The contracts haven't had an outside review yet.
+The page offers both networks, marked "real money".
+
+| | Arbitrum One | Robinhood Chain |
+|---|---|---|
+| Vault factory | [0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8](https://arbiscan.io/address/0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8) | [0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8](https://robinhoodchain.blockscout.com/address/0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8) |
+| Post-quantum verifier | [0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE](https://arbiscan.io/address/0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE) | [0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE](https://robinhoodchain.blockscout.com/address/0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE) |
+| Launch tokens | USDC, USDT0 | USDG |
+
+All addresses are in [deployments/arbitrum-one.json](deployments/arbitrum-one.json) and
+[deployments/robinhood.json](deployments/robinhood.json).
 
 ## Agent run on a test network
 
@@ -156,7 +171,8 @@ post-quantum key, save its encrypted backup, create the vault, optionally with a
 their limits and approved wallets, run the changes after 48 hours, watch what agents spend, pause with one tap,
 and recover a lost key or wallet. On a phone, open it in a wallet app's browser. It's published
 at https://assetclaw-labs.github.io/agent-budget-vault/ by the "Publish page" workflow
-([pages.yml](.github/workflows/pages.yml)), for test networks only. See
+([pages.yml](.github/workflows/pages.yml)), on the test networks and on Arbitrum One and Robinhood
+Chain with the $500 launch cap. See
 [web/README.md](web/README.md) to run it yourself.
 
 ## Volume report
