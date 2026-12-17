@@ -977,6 +977,7 @@ function render() {
   const kept = new Map<string, string>();
   app.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("form input[name], form textarea[name]").forEach((el) => {
     if (el.type === "password" || el.type === "file" || el.type === "checkbox") return;
+    if (el.value === el.defaultValue) return; // untouched: let the new page fill it
     kept.set(`${el.form?.dataset.action}:${el.name}`, el.value);
   });
 
