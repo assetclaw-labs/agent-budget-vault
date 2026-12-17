@@ -1075,8 +1075,8 @@ function setupCard() {
       <div><label>Most per day</label><input name="perDay" inputmode="decimal" /></div></div>
       <label>Wallets it may pay (one per line)</label><textarea name="wallets" placeholder="0x…"></textarea>${
         st.net.chain.id === 56
-          ? `<label>Private payout list fingerprint (optional, for private payouts through Hinkal)</label><input name="listRoot" placeholder="0x…" autocomplete="off" />
-      <p class="muted">Make it on the <a href="https://assetclaw-labs.github.io/bnb-private-payouts/#try">private payouts page</a>. Only this fingerprint goes on-chain, never the wallets on the list.</p>`
+          ? `<label>Private payout list fingerprint (for private payouts through Hinkal)</label><input name="listRoot" placeholder="0x…" autocomplete="off" />
+      <p class="muted">Make it on the <a href="https://assetclaw-labs.github.io/bnb-private-payouts/#try">private payouts page</a>. Only this fingerprint goes on-chain, never the wallets on the list. Paste it now: setting it later waits 48 hours.</p>`
           : ""
       }${callTicks()}</details>
       <label class="tick"><input type="checkbox" name="noAgent" /> Create the vault without an agent for now. I know adding one later waits 48 hours.</label>`
