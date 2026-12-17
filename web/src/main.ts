@@ -54,10 +54,13 @@ const app = document.getElementById("app") as HTMLElement;
 const local = localNetwork(location);
 const nets: Network[] = local ? [local, ...NETWORKS] : NETWORKS;
 
-/** A link can pick the network with ?net=<id>, for example ?net=bsc from the BNB Chain demo page. */
+/**
+ * A link can pick the network with ?net=<id>: ?net=bsc, ?net=arbitrum-one or ?net=robinhood.
+ * With none, the page opens on BNB Chain (or on a local chain when one is running).
+ */
 function startNetwork(): Network {
   const id = new URLSearchParams(location.search).get("net");
-  return nets.find((n) => n.id === id) ?? nets[0];
+  return nets.find((n) => n.id === id) ?? (local ? nets[0] : nets.find((n) => n.id === "bsc") ?? nets[0]);
 }
 
 interface Notice {
