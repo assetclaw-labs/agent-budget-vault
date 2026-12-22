@@ -31,6 +31,15 @@ export interface Network {
   tokenNames?: Record<Address, string>;
   /** Contracts the page offers to let agents call through the vault, each with one button. */
   calls?: KnownCall[];
+  /** Factories this one replaced on a real network. Their vaults still hold money, so the page
+   *  still finds and opens them, but new vaults come only from `factory`. */
+  olderFactories?: { factory: Address; fromBlock: bigint }[];
+}
+
+function older(dep: { previousFactory?: { factory: string; fromBlock: number } }) {
+  return dep.previousFactory
+    ? [{ factory: getAddress(dep.previousFactory.factory), fromBlock: BigInt(dep.previousFactory.fromBlock) }]
+    : [];
 }
 
 function names(map: Record<string, string>): Record<Address, string> {
@@ -77,6 +86,7 @@ export const NETWORKS: Network[] = [
     mainnet: true,
     tokenNames: names(arbOne.launchTokenNames),
     calls: [ASSETCLAW_BRIDGE],
+    olderFactories: older(arbOne),
   },
   {
     id: "robinhood",
@@ -90,6 +100,7 @@ export const NETWORKS: Network[] = [
     mainnet: true,
     tokenNames: names(rhMainnet.launchTokenNames),
     calls: [ASSETCLAW_BRIDGE],
+    olderFactories: older(rhMainnet),
   },
   {
     id: "bsc",

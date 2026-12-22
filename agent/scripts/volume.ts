@@ -52,6 +52,17 @@ for (const id of wanted) {
     fs.writeFileSync(path.join(outDir, `volume-${id}.json`), JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2));
     summary.push(section(net.name, net.explorer, v));
     console.log(`${net.name}: ${v.vaults.length} vaults, ${v.rows.length} payments.`);
+    // On a real network, keep counting the factory this one replaced: its vaults still hold money.
+    const prev = MAINNETS[id] && dep.previousFactory?.factory ? getAddress(dep.previousFactory.factory as Address) : undefined;
+    if (prev) {
+      const pv = await readVolume(client, prev, {
+        fromBlock: BigInt(dep.previousFactory.fromBlock ?? fromBlock),
+        log: (m) => console.log(`${net.name} (older factory): ${m}`),
+      });
+      fs.writeFileSync(path.join(outDir, `volume-${id}-previous.json`), JSON.stringify(pv, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2));
+      summary.push(section(`${net.name} (older factory)`, net.explorer, pv));
+      console.log(`${net.name} (older factory): ${pv.vaults.length} vaults, ${pv.rows.length} payments.`);
+    }
   } catch (e) {
     failed++;
     const msg = (e as Error).message.split("\n")[0];

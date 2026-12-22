@@ -125,12 +125,15 @@ The run's summary lists the addresses with links to Arbiscan, Robinhood Chain's 
 
 ### Live on mainnet
 
-Deployed on Dec 17, 2026, with a $500 launch cap. The contracts haven't had an outside review yet.
-The page offers both networks, marked "real money".
+First deployed on Dec 17, 2026, with a $500 launch cap. On Dec 22 a VERSION 4 factory with the
+refund check replaced it on both networks. Vaults from the older factory keep working, and the page
+still finds them so owners can withdraw. The contracts haven't had an outside review yet. The page
+offers both networks, marked "real money".
 
 | | Arbitrum One | Robinhood Chain |
 |---|---|---|
-| Vault factory | [0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8](https://arbiscan.io/address/0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8) | [0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8](https://robinhoodchain.blockscout.com/address/0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8) |
+| Vault factory (VERSION 4) | [0x933931bca66000d04A83514b3884C208287B57f9](https://arbiscan.io/address/0x933931bca66000d04A83514b3884C208287B57f9) | [0x1BCEF49e644bA40bB45cDc7fEd0Dc06E1FD1c759](https://robinhoodchain.blockscout.com/address/0x1BCEF49e644bA40bB45cDc7fEd0Dc06E1FD1c759) |
+| Older factory (VERSION 3) | [0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8](https://arbiscan.io/address/0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8) | [0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8](https://robinhoodchain.blockscout.com/address/0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8) |
 | Post-quantum verifier | [0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE](https://arbiscan.io/address/0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE) | [0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE](https://robinhoodchain.blockscout.com/address/0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE) |
 | Launch tokens | USDC, USDT0 | USDG |
 

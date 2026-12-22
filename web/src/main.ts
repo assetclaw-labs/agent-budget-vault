@@ -42,7 +42,8 @@ import {
   loadVault,
   short,
   tokenInfo,
-  vaultCreatedBlock,
+  findVaultOrigin,
+  olderVaultOf,
   vaultOf,
   waitText as wait,
 } from "./lib/vault.ts";
@@ -78,6 +79,10 @@ const st: {
   blobOk: boolean;
   vaultAddr?: Address;
   createdBlock?: bigint;
+  /** The open vault came from a factory the network's factory replaced. */
+  vaultIsOlder?: boolean;
+  /** The owner has no vault from the current factory, but has this one from an older factory. */
+  olderVault?: Address;
   vault?: VaultView;
   /** Each factory's VERSION, once read: 2 and up take a first budget at creation. */
   versions: Record<string, bigint>;
@@ -273,18 +278,21 @@ async function lookUp() {
   if (!st.vaultAddr) {
     st.vaultAddr = await vaultOf(client, st.net, st.conn.account);
     st.createdBlock = undefined;
+    st.olderVault = st.vaultAddr ? undefined : await olderVaultOf(client, st.net, st.conn.account);
   }
   if (!st.vaultAddr) {
     st.vault = undefined;
     return;
   }
   if (st.createdBlock === undefined) {
-    st.createdBlock = await vaultCreatedBlock(client, st.net, st.vaultAddr);
-    if (st.createdBlock === undefined) {
+    const origin = await findVaultOrigin(client, st.net, st.vaultAddr);
+    if (!origin) {
       const a = st.vaultAddr;
       st.vaultAddr = undefined;
       throw new Error(`${a} wasn't made by AssetClaw's vault factory on ${st.net.name}.`);
     }
+    st.createdBlock = origin.block;
+    st.vaultIsOlder = origin.older;
   }
   st.vault = await loadVault(client, st.vaultAddr, st.createdBlock, savedTokens(), st.net.calls ?? []);
   st.listRoot = undefined;
@@ -506,6 +514,13 @@ const actions: Record<string, [string, Handler]> = {
     "Opening the vault…",
     async (f) => {
       st.vaultAddr = requireAddress(f.get("vault"), "The vault address");
+      st.createdBlock = undefined;
+    },
+  ],
+  "open-older": [
+    "Opening your older vault…",
+    async () => {
+      st.vaultAddr = st.olderVault;
       st.createdBlock = undefined;
     },
   ],
@@ -1093,6 +1108,11 @@ function setupCard() {
   return `<section class="card"><h2>Create your vault</h2>
     <p class="muted">The vault holds the money your agents may spend. You own it with this wallet and your post-quantum key.</p>
     ${capNote}
+    ${
+      st.olderVault
+        ? `<p class="warn">You also have a vault from AssetClaw's older vault factory, ${addr(st.olderVault)}. It works as before but has no refund check. To move to a new vault, open the old one, withdraw its money, then create a new vault here.</p>${btn("open-older", "Open my older vault")}`
+        : ""
+    }
     <form data-action="create-vault">
       <label>Where withdrawals go (blank: this wallet)</label><input name="withdrawTo" placeholder="0x…" autocomplete="off" />
       <label>Guardian (optional): a second wallet that can pause and cancel, never spend</label><input name="guardian" placeholder="0x…" autocomplete="off" />
@@ -1152,7 +1172,12 @@ function vaultCards() {
     ${!v.paused && (isOwner || isGuardian) ? btn("pause", "Pause all agent spending", { cls: "danger" }) : ""}
     ${v.paused && isOwner ? btn("unpause", "Unpause", { disabled: !canAct }) : ""}
     ${btn("refresh", "Refresh")}
-    ${st.vaultAddr && !isOwner ? btn("my-vault", "Back to my vault") : ""}</section>`;
+    ${
+      st.vaultIsOlder
+        ? `<p class="warn">This vault comes from AssetClaw's older vault factory, so it can't check who a bridge deposit refunds. It keeps working. To get the refund check, withdraw its money and create a new vault.</p>`
+        : ""
+    }
+    ${st.vaultAddr && (!isOwner || st.vaultIsOlder) ? btn("my-vault", st.vaultIsOlder && isOwner ? "Create a new vault" : "Back to my vault") : ""}</section>`;
 
   const balances = Object.values(v.tokens);
   const launchNames = v.launch ? v.launch.tokens.map((x) => v.tokens[x]?.symbol ?? tokenName(x)).join(", ") : "";

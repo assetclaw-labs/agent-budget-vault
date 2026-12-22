@@ -38,7 +38,16 @@ import {
   signWalletRecovery,
   vaultKeyOn,
 } from "../src/lib/key.ts";
-import { factoryLaunch, factoryVersion, getLogsSafe, loadVault, vaultCreatedBlock, vaultOf } from "../src/lib/vault.ts";
+import {
+  factoryLaunch,
+  factoryVersion,
+  findVaultOrigin,
+  getLogsSafe,
+  loadVault,
+  olderVaultOf,
+  vaultCreatedBlock,
+  vaultOf,
+} from "../src/lib/vault.ts";
 
 const vaultDir = fileURLToPath(new URL("../../vault/", import.meta.url));
 const testDir = path.dirname(fileURLToPath(import.meta.url));
@@ -308,6 +317,25 @@ describe("the page's owner flow", () => {
     await pay(client, w.agent, { vault: second, token, to: PAYEE, amount: 4_000_000n });
     v = await loadVault(client, second, at, [token]);
     assert.equal(v.agents[0].limits[0].available, 8_000_000n);
+  });
+
+  it("after a new factory replaces the old one, still finds the owner's older vault", async () => {
+    const verifier = await client.readContract({ address: net.factory, abi: factoryAbi, functionName: "verifier" });
+    const f = artifact("contracts/AgentBudgetVaultFactory.sol/AgentBudgetVaultFactory.json");
+    const fh = await w.deployer.deployContract({ abi: f.abi, bytecode: f.bytecode, args: [verifier, 0n, []] } as never);
+    const newer = getAddress((await client.waitForTransactionReceipt({ hash: fh })).contractAddress as Address);
+    const replaced = { factory: newer, fromBlock: 0n, olderFactories: [{ factory: net.factory, fromBlock: 0n }] } as never;
+
+    assert.equal(await vaultOf(client, replaced, w.owner.account.address), undefined, "no vault from the new factory yet");
+    assert.equal(await olderVaultOf(client, replaced, w.owner.account.address), vault);
+    assert.deepEqual(await findVaultOrigin(client, replaced, vault), { block: created, older: true });
+    assert.equal(await findVaultOrigin(client, replaced, PAYEE), undefined, "a wallet is no vault");
+
+    const vk = vaultKeyOn(key, hardhat.id)!;
+    await send(w.owner, newer, "createVault", [vk.keyHash, w.owner.account.address, zeroAddress], factoryAbi);
+    const fresh = (await vaultOf(client, replaced, w.owner.account.address))!;
+    assert.ok(fresh && fresh !== vault, "a new vault from the new factory");
+    assert.equal((await findVaultOrigin(client, replaced, fresh))?.older, false);
   });
 
   it("with a launch cap, shows the cap and stops agents while the vault holds more", async () => {
