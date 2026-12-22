@@ -9,6 +9,9 @@ export interface KnownCall {
   what: string;
   target: Address;
   selector: Hex;
+  /** Which argument (from 1) names who gets the money back if the call fails later. Vaults
+   *  from factory VERSION 4 can check that it is the vault or the owner's wallet. */
+  refundArgument?: number;
 }
 
 /**
@@ -22,5 +25,7 @@ export const ASSETCLAW_BRIDGE: KnownCall = {
   what: "Agents can bridge the vault's stablecoins with AssetClaw, inside their limits.",
   target: getAddress("0x4cd00e387622c35bddb9b4c962c136462338bc31"),
   selector: "0xe8017952",
+  // depositErc20's first argument, the depositor, is who Relay refunds.
+  refundArgument: 1,
 };
 

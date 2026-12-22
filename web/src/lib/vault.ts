@@ -59,7 +59,9 @@ export interface VaultView {
   recovery: { kind: "none" | "post-quantum key" | "wallet"; eta: number; value: Hex };
   agents: AgentView[];
   recipients: Address[];
-  calls: { target: Address; selector: Hex }[];
+  /** refundArgument is the vault's refund check for the call: 0 off, undefined when the
+   *  vault is too old to have one (factories before VERSION 4). */
+  calls: { target: Address; selector: Hex; refundArgument?: number }[];
   queued: QueuedView[];
   payments: PaymentView[];
   tokens: Record<Address, TokenInfo>;
@@ -338,16 +340,27 @@ export async function loadVault(
     ),
   );
   const callsAllowed = await Promise.all(
-    [...calls.values()].map(async (c) =>
-      (await client.readContract({
+    [...calls.values()].map(async (c) => {
+      const allowed = await client.readContract({
         address: vault,
         abi: vaultAbi,
         functionName: "allowedCalls",
         args: [c.target, c.selector],
-      }))
-        ? c
-        : undefined,
-    ),
+      });
+      if (!allowed) return undefined;
+      let refundArgument: number | undefined;
+      try {
+        refundArgument = await client.readContract({
+          address: vault,
+          abi: vaultAbi,
+          functionName: "refundArgument",
+          args: [c.target, c.selector],
+        });
+      } catch {
+        refundArgument = undefined; // an older vault without the refund check
+      }
+      return { ...c, refundArgument };
+    }),
   );
 
   const queued: QueuedView[] = [];
@@ -375,7 +388,7 @@ export async function loadVault(
     recovery: { kind: kinds[Number(rec[0])] ?? "none", eta: Number(rec[1]), value: rec[2] },
     agents: agents.sort((x, y) => Number(y.active) - Number(x.active)),
     recipients: stillAllowed.filter((r): r is Address => !!r),
-    calls: callsAllowed.filter((c): c is { target: Address; selector: Hex } => !!c),
+    calls: callsAllowed.filter((c): c is NonNullable<typeof c> => !!c),
     queued: queued.sort((x, y) => x.eta - y.eta),
     payments: recent.map(({ block, ...p }) => ({ ...p, time: times.get(block) ?? 0 })),
     tokens: tokenInfos,
@@ -419,6 +432,13 @@ export function describeAction(action: Hex, tokens: Record<Address, TokenInfo>, 
       const k = knownCall(knownCalls, a[0] as string, a[1] as string);
       if (k) return `${a[2] ? "Let agents use" : "Stop agents using"} ${k.name}`;
       return `${a[2] ? "Approve" : "Remove"} contract ${short(a[0] as string)} function ${a[1] as string}`;
+    }
+    case "setRefundArgument": {
+      const k = knownCall(knownCalls, a[0] as string, a[1] as string);
+      const name = k ? k.name : `contract ${short(a[0] as string)} function ${a[1] as string}`;
+      return Number(a[2]) === 0
+        ? `Stop checking who ${name} refunds`
+        : `Check that ${name} refunds only the vault or you`;
     }
     case "setGuardian":
       return `Set the guardian to ${short(a[0] as string)}`;

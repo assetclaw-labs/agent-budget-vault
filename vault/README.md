@@ -17,6 +17,10 @@ Status: week 4 build. Tested locally only. Nothing is deployed. Unaudited.
   resets the approval to zero and counts the larger of what the target pulled and what the vault
   lost. Whatever was not pulled goes back into the agent's budget. Each call carries a `ref`, for example
   `keccak256(orderId, recipientsRoot)` for a private payout, so the owner can audit it later.
+- **Refund check (factory VERSION 4):** for an approved call, the owner can name the argument that
+  says who gets the money back if the call fails later, such as the depositor of a bridge deposit
+  (`setRefundArgument`). The vault then refuses the call unless that argument is the vault or the
+  owner's wallet, so an agent that writes its own call can't name itself for a refund.
 - **Pause:** the owner's wallet or an optional guardian stops all agent spending. Resuming needs
   both owner keys. The guardian can do nothing else, apart from cancelling queued changes and
   recoveries.
@@ -34,7 +38,8 @@ was made with: [MlDsaEvmVerifier](contracts/MlDsaEvmVerifier.sol) (plain Solidit
 vault, on one chain, for one action.
 
 - **At once:** withdraw, unpause, revoke an agent, lower a cap, remove a wallet or contract,
-  shorten an agent's expiry.
+  shorten an agent's expiry, turn on a refund check.
+- **Also after 48 hours:** remove or move a refund check.
 - **After 48 hours:** raise a cap, add a wallet or contract, add or extend an agent, change the
   private-payout recipient root, the guardian, the withdrawal wallet or either owner key. Anyone can
   run a queued change with `executeQueued` once the wait is over, within 14 days. The owner or
@@ -56,18 +61,19 @@ watch for `RecoveryStarted` events.
 
 ## Tests
 
-71 tests. 6 of them are stateful attack tests: the test runner plays 256 random sequences of calls
+100 tests. 6 of them are stateful attack tests: the test runner plays 256 random sequences of calls
 as the agent, the owner and an attacker, and after every step checks that no attack
 went through, spending never beat the refilling cap, no cap went up without the 48-hour wait, the
 owner's settings never changed, money only reached approved places and no approval was left
 behind.
 
-The other 65 cover agent spending (a router that tries to pull more than approved, one that
+The other 94 cover agent spending (a router that tries to pull more than approved, one that
 tries to call back in, one that pulls nothing, one that pulls and sends the tokens back, a token
 allowlisted as a target by mistake), the owner signature (a bad signature, the wrong key, a replay,
 a signature for another action, vault or chain, a wallet or key alone), the 48-hour wait and its
-cancel and expiry rules, and both recoveries and who can cancel them. 4 of them are fuzz tests
-(256 runs each).
+cancel and expiry rules, both recoveries and who can cancel them, the launch cap, and the refund
+check (an agent naming itself or anyone else, a dirty address word, a short call, a change of
+owner, and the 48-hour wait to remove it). 6 of them are fuzz tests (256 runs each).
 
 These tests use a stand-in verifier so they stay fast. The real Solidity verifier is tested in
 [agent/test/evm-verifier.test.ts](../agent/test/evm-verifier.test.ts) against all NIST, noble

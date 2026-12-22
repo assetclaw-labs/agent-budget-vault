@@ -11,6 +11,13 @@ and tested locally (see [vault](../vault/)). Nothing is deployed and nothing is 
 - **Allow lists:** an agent may only call approved contracts and functions (for example a bridge
   router or a private-payout deposit contract) and only pay approved wallets. No arbitrary calls
   and no delegatecall.
+- **Refund check:** a bridge deposit names who is refunded if the order fails (Relay's
+  `depositErc20` refunds its `depositor`). From factory VERSION 4 the owner can make the vault
+  check that argument (`setRefundArgument(target, selector, argument)`): it must be the vault or
+  the owner's wallet. Without it, an agent that skips AssetClaw's builds could name itself, and a
+  failed order would refund the agent, up to its daily cap. The check can't cover a refund address
+  that lives off-chain, such as the signer of a SilentSwap Privacy order, which AssetClaw's backend
+  sets to the owner.
 - **Timelock on loosening:** raising a cap, adding a wallet or contract, extending an agent,
   changing the recipient root, the guardian, the withdrawal wallet or either owner key waits
   48 hours, and must then be run within 14 days. Anyone can run it once the wait is over. The owner
