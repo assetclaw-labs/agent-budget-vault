@@ -444,7 +444,15 @@ const actions: Record<string, [string, Handler]> = {
       if (String(f.get("agent") ?? "").trim() || calls.length) {
         if ((st.versions[st.net.factory] ?? 1n) < 2n)
           throw new Error(`${st.net.name}'s vault factory is an older one that can't take a first budget. Leave the agent blank.`);
-        setup = calls.map((c) => encodeAction("setCallAllowed", [c.target, c.selector, true]));
+        // Factories from VERSION 4 also turn on the refund check in the same step, so the
+        // bridge is never allowed without it.
+        const refundChecks = (st.versions[st.net.factory] ?? 1n) >= 4n;
+        setup = calls.flatMap((c) => [
+          encodeAction("setCallAllowed", [c.target, c.selector, true]),
+          ...(refundChecks && c.refundArgument
+            ? [encodeAction("setRefundArgument", [c.target, c.selector, c.refundArgument])]
+            : []),
+        ]);
         if (String(f.get("agent") ?? "").trim()) {
           const now = Number((await client.getBlock()).timestamp);
           const b = await readBudgetForm(f, client, now);
@@ -671,6 +679,16 @@ const actions: Record<string, [string, Handler]> = {
           : `Agents can use ${c.name} now.`,
         r.hash,
       );
+    },
+  ],
+  "check-refund": [
+    "Turning on the refund check. Confirm in your wallet…",
+    async (_f, arg) => {
+      const [target, selector] = arg.split("|");
+      const k = knownCall(st.net.calls, target, selector);
+      if (!k?.refundArgument) throw new Error("This page doesn't know which argument names the refund for that contract.");
+      const r = await ownerAct("setRefundArgument", [k.target, k.selector, k.refundArgument]);
+      notice("ok", `${k.name} can now refund only this vault or your wallet.`, r.hash);
     },
   ],
   "remove-call": [
@@ -1028,7 +1046,15 @@ function callsSection(v: VaultView, canAct: boolean) {
     .map((c) => {
       const k = knownCall(st.net.calls, c.target, c.selector);
       const label = k ? `${esc(k.name)} <span class="muted">${addr(c.target)}</span>` : `${addr(c.target)} <span class="muted">function ${esc(c.selector)}</span>`;
-      return `<li>${label} ${canAct ? btn("remove-call", "Remove", { arg: `${c.target}|${c.selector}` }) : ""}</li>`;
+      // Vaults from factory VERSION 4 can check who a deposit names for a refund.
+      let refund = "";
+      if (k?.refundArgument && c.refundArgument !== undefined) {
+        refund =
+          c.refundArgument !== 0
+            ? ` <span class="muted">Refunds go only to the vault or you.</span>`
+            : ` ${btn("check-refund", "Check refunds", { arg: `${c.target}|${c.selector}`, disabled: !canAct })}`;
+      }
+      return `<li>${label}${refund} ${canAct ? btn("remove-call", "Remove", { arg: `${c.target}|${c.selector}` }) : ""}</li>`;
     })
     .join("");
   const offers = (st.net.calls ?? [])

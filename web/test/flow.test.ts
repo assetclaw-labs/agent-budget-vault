@@ -268,7 +268,7 @@ describe("the page's owner flow", () => {
   });
 
   it("creates a vault with its first budget in place, so the agent can spend at once", async () => {
-    assert.equal(await factoryVersion(client, net.factory), 3n);
+    assert.equal(await factoryVersion(client, net.factory), 4n);
     assert.equal(await factoryVersion(client, token), 1n, "a contract with no VERSION counts as an old factory");
 
     const vk = vaultKeyOn(key, hardhat.id)!;
@@ -277,6 +277,9 @@ describe("the page's owner flow", () => {
       encodeAction("setAgent", [w.agent.account.address, expiry]),
       encodeAction("setTokenLimit", [w.agent.account.address, token, 4_000_000n, 12_000_000n]),
       encodeAction("setRecipientAllowed", [PAYEE, true]),
+      // A stand-in deposit call with the refund check on from the start (factory VERSION 4).
+      encodeAction("setCallAllowed", [token, "0xe8017952", true]),
+      encodeAction("setRefundArgument", [token, "0xe8017952", 1]),
     ];
     const { request } = await client.simulateContract({
       account: w.guardian.account,
@@ -299,6 +302,7 @@ describe("the page's owner flow", () => {
       [[4_000_000n, 12_000_000n]],
     );
     assert.deepEqual(v.recipients, [PAYEE]);
+    assert.deepEqual(v.calls, [{ target: getAddress(token), selector: "0xe8017952", refundArgument: 1 }]);
 
     await send(w.deployer, token, "mint", [second, 50_000_000n], artifact("contracts/demo/TestUsd.sol/TestUsd.json").abi);
     await pay(client, w.agent, { vault: second, token, to: PAYEE, amount: 4_000_000n });

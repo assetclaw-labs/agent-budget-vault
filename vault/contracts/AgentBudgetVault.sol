@@ -110,6 +110,11 @@ contract AgentBudgetVault is ReentrancyGuard {
     mapping(address agent => mapping(address token => TokenLimit)) public limits;
     mapping(address agent => mapping(address token => Usage)) internal _usage;
     mapping(address target => mapping(bytes4 selector => bool)) public allowedCalls;
+    /// @notice For an approved call, which argument names who gets the money back if the
+    /// call fails later, counted from 1 (for example 1 for a deposit's depositor). Zero
+    /// means no check. When set, that argument must be this vault or the owner's wallet, so
+    /// an agent that writes its own call can't name itself for a refund.
+    mapping(address target => mapping(bytes4 selector => uint8 argument)) public refundArgument;
     mapping(address recipient => bool) public allowedRecipients;
     mapping(bytes32 id => Queued) public queued;
     Recovery public recovery;
@@ -118,6 +123,7 @@ contract AgentBudgetVault is ReentrancyGuard {
     event AgentRevoked(address indexed agent);
     event TokenLimitSet(address indexed agent, address indexed token, uint128 perPayment, uint128 perDay);
     event CallAllowed(address indexed target, bytes4 indexed selector, bool allowed);
+    event RefundArgumentSet(address indexed target, bytes4 indexed selector, uint8 argument);
     event RecipientAllowed(address indexed recipient, bool allowed);
     event PrivateRecipientsRootSet(bytes32 root);
     event GuardianSet(address indexed guardian);
@@ -155,6 +161,7 @@ contract AgentBudgetVault is ReentrancyGuard {
     error OverDailyCap(uint256 amount, uint256 available);
     error RecipientNotAllowed(address recipient);
     error CallNotAllowed(address target, bytes4 selector);
+    error RefundNotToVaultOrOwner(address refundTo);
     error NotAContract(address target);
     error SpentTooMuch(uint256 spent, uint256 amount);
     error WrongPqKey();
@@ -243,12 +250,26 @@ contract AgentBudgetVault is ReentrancyGuard {
         if (!allowedCalls[target][selector]) revert CallNotAllowed(target, selector);
         // Never let an agent call a token or the vault itself, even if allowlisted by mistake.
         if (target == token || target == address(this)) revert CallNotAllowed(target, selector);
+        _checkRefundArgument(target, selector, data);
 
         _useBudget(msg.sender, token, amount);
         spent = _callWithExactApproval(IERC20(token), amount, target, data);
         if (spent < amount) _refundBudget(msg.sender, token, amount - spent);
 
         emit AgentCalled(msg.sender, target, selector, token, spent, ref);
+    }
+
+    /// @dev If the owner named a refund argument for this call, it must be a clean address
+    /// word equal to this vault or the owner's wallet.
+    function _checkRefundArgument(address target, bytes4 selector, bytes calldata data) internal view {
+        uint256 argument = refundArgument[target][selector];
+        if (argument == 0) return;
+        uint256 start = 4 + 32 * (argument - 1);
+        if (data.length < start + 32) revert RefundNotToVaultOrOwner(address(0));
+        uint256 word = uint256(bytes32(data[start:start + 32]));
+        if (word >> 160 != 0) revert RefundNotToVaultOrOwner(address(0));
+        address refundTo = address(uint160(word));
+        if (refundTo != address(this) && refundTo != owner) revert RefundNotToVaultOrOwner(refundTo);
     }
 
     /// @notice How much `agent` can still spend of `token` right now.
@@ -342,7 +363,8 @@ contract AgentBudgetVault is ReentrancyGuard {
 
     /// @notice The first budget, applied at once by the factory in the transaction that
     /// creates the vault. `actions` are encoded calls to setAgent, setTokenLimit,
-    /// setCallAllowed, setRecipientAllowed or setPrivateRecipientsRoot, nothing else.
+    /// setCallAllowed, setRefundArgument, setRecipientAllowed or setPrivateRecipientsRoot,
+    /// nothing else.
     /// @dev No post-quantum signature: the creator picks the key in the same call, so a
     /// signature would prove nothing more. The vault holds no money yet, and it can be
     /// called once only, so a stolen wallet or key can never use this on a live vault.
@@ -356,7 +378,8 @@ contract AgentBudgetVault is ReentrancyGuard {
             bytes4 s = bytes4(action[:4]);
             if (
                 s != this.setAgent.selector && s != this.setTokenLimit.selector && s != this.setCallAllowed.selector
-                    && s != this.setRecipientAllowed.selector && s != this.setPrivateRecipientsRoot.selector
+                    && s != this.setRefundArgument.selector && s != this.setRecipientAllowed.selector
+                    && s != this.setPrivateRecipientsRoot.selector
             ) revert NotASetupAction(s);
             _run(action);
         }
@@ -482,6 +505,14 @@ contract AgentBudgetVault is ReentrancyGuard {
         emit CallAllowed(target, selector, allowed);
     }
 
+    /// @notice Name the argument (from 1) of an approved call that says who gets a refund;
+    /// zero removes the check. Turning the check on takes effect at once; removing or moving
+    /// it waits 48 hours.
+    function setRefundArgument(address target, bytes4 selector, uint8 argument) external onlySelf {
+        refundArgument[target][selector] = argument;
+        emit RefundArgumentSet(target, selector, argument);
+    }
+
     function setRecipientAllowed(address recipient, bool allowed) external onlySelf {
         if (recipient == address(0)) revert ZeroAddress();
         if (recipient == address(this)) revert BadAddress();
@@ -559,6 +590,10 @@ contract AgentBudgetVault is ReentrancyGuard {
         if (s == this.setCallAllowed.selector) {
             (,, bool allowed) = abi.decode(args, (address, bytes4, bool));
             return !allowed;
+        }
+        if (s == this.setRefundArgument.selector) {
+            (address target, bytes4 selector, uint8 argument) = abi.decode(args, (address, bytes4, uint8));
+            return argument != 0 && refundArgument[target][selector] == 0;
         }
         if (s == this.setRecipientAllowed.selector) {
             (, bool allowed) = abi.decode(args, (address, bool));

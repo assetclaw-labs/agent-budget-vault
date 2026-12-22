@@ -252,6 +252,17 @@ export const vaultAbi = [
     "inputs": [
       {
         "internalType": "address",
+        "name": "refundTo",
+        "type": "address"
+      }
+    ],
+    "name": "RefundNotToVaultOrOwner",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
         "name": "token",
         "type": "address"
       }
@@ -690,6 +701,31 @@ export const vaultAbi = [
       }
     ],
     "name": "RecoveryStarted",
+    "type": "event"
+  },
+  {
+    "anonymous": false,
+    "inputs": [
+      {
+        "indexed": true,
+        "internalType": "address",
+        "name": "target",
+        "type": "address"
+      },
+      {
+        "indexed": true,
+        "internalType": "bytes4",
+        "name": "selector",
+        "type": "bytes4"
+      },
+      {
+        "indexed": false,
+        "internalType": "uint8",
+        "name": "argument",
+        "type": "uint8"
+      }
+    ],
+    "name": "RefundArgumentSet",
     "type": "event"
   },
   {
@@ -1389,6 +1425,30 @@ export const vaultAbi = [
     "inputs": [
       {
         "internalType": "address",
+        "name": "target",
+        "type": "address"
+      },
+      {
+        "internalType": "bytes4",
+        "name": "selector",
+        "type": "bytes4"
+      }
+    ],
+    "name": "refundArgument",
+    "outputs": [
+      {
+        "internalType": "uint8",
+        "name": "argument",
+        "type": "uint8"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
         "name": "agent",
         "type": "address"
       }
@@ -1518,6 +1578,29 @@ export const vaultAbi = [
       }
     ],
     "name": "setRecipientAllowed",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "target",
+        "type": "address"
+      },
+      {
+        "internalType": "bytes4",
+        "name": "selector",
+        "type": "bytes4"
+      },
+      {
+        "internalType": "uint8",
+        "name": "argument",
+        "type": "uint8"
+      }
+    ],
+    "name": "setRefundArgument",
     "outputs": [],
     "stateMutability": "nonpayable",
     "type": "function"

@@ -121,3 +121,14 @@ contract RefundingRouter {
         IERC20(token).transfer(msg.sender, amount);
     }
 }
+
+/// Stands in for Relay's depository, which AssetClaw's bridge deposits into: it pulls the
+/// tokens from the caller and credits `depositor`, who gets them back if the order fails.
+contract MockRelayDepository {
+    mapping(address depositor => uint256) public credited;
+
+    function depositErc20(address depositor, address token, uint256 amount, bytes32) external {
+        IERC20(token).transferFrom(msg.sender, address(this), amount);
+        credited[depositor] += amount;
+    }
+}

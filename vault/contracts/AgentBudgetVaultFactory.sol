@@ -9,9 +9,10 @@ import {LaunchRules} from "./LaunchRules.sol";
 /// @notice Makes one AgentBudgetVault per owner, at an address that can be worked out
 /// in advance. The factory keeps no keys and has no admin.
 contract AgentBudgetVaultFactory {
-    /// @notice 3 since vaults carry the factory's launch cap; 2 since vaults can take their
+    /// @notice 4 since vaults can check who an approved call names for a refund
+    /// (setRefundArgument); 3 since vaults carry the factory's launch cap; 2 since vaults can take their
     /// first budget at creation (createVaultWithSetup). The first factories had no VERSION.
-    uint256 public constant VERSION = 3;
+    uint256 public constant VERSION = 4;
 
     /// @notice The ML-DSA-44 verifier every vault from this factory uses.
     IPqVerifier public immutable verifier;
