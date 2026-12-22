@@ -4,9 +4,9 @@
   "verifier": "0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE",
   "keccakHelper": "0x3A506A53BC4Af9A2efB8eE54C24C544769a0D609",
   "mlDsa44Verifier": "0x995Fc75f23acB843C72624164575e69444bF4ca8",
-  "demoOwnerKeyBlob": "0x1CA5f8B2e41D79F210ee373e646ADCDBD448797E",
-  "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
-  "factoryVersion": 3,
+  "demoOwnerKeyBlob": "0x25BB3532FbA14B1733a21aD6e64F22fc3BB1B03F",
+  "factory": "0x1BCEF49e644bA40bB45cDc7fEd0Dc06E1FD1c759",
+  "factoryVersion": 4,
   "launchCapDollars": "500",
   "launchTokens": [
     "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"
@@ -14,12 +14,22 @@
   "launchTokenNames": {
     "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168": "USDG"
   },
-  "demoVault": "0x42AD5179523bD7e95951aa031be9c4D07dF7FDf4",
-  "ownerActionTx": "0x92a2adbe0d20f5e0ce2c8c2ea1bb5c288ed5a198f946fe3272d2c5193d834166",
-  "ownerActionGas": "1332281",
-  "deployedAt": "2026-12-17",
-  "deployedBy": "Deploy to mainnet workflow, run 2, commit 88d178f",
-  "note": "Real network. Copied from the run's log. The factory has AssetClaw's $500 launch cap: agents can spend only while a vault holds at most $500 of the launch tokens. It has no admin key, and the deploy wallet has no power over it. Not yet reviewed by an outside auditor.",
+  "demoVault": "0x8E7675E377d6B7E3289c04f54E5329e5Cf75Bde0",
+  "ownerActionTx": "0xec327a44ed9fb4775c0cd0dc34995897dbaace1f5d6f28f88d6b7312df45e9d9",
+  "ownerActionGas": "1331631",
+  "deployedAt": "2026-12-22",
+  "deployedBy": "Deploy to mainnet workflow, run 7, commit 50cb2b9",
+  "note": "Real network. Copied from the run's log. Factory VERSION 4: vaults can check who an approved call names for a refund. It has AssetClaw's $500 launch cap: agents can spend only while a vault holds at most $500 of the launch tokens. It has no admin key, and the deploy wallet has no power over it. Not yet reviewed by an outside auditor.",
   "fromBlock": 140363845,
-  "fromBlockNote": "The block where the factory made its first vault (the demo vault), found by the Volume report. No vault of this factory is older."
+  "fromBlockNote": "Kept from the older factory as a safe lower bound: the new factory is newer, so none of its vaults is older. Safe to replace with the new demo vault's block later.",
+  "previousFactory": {
+    "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
+    "demoVault": "0x42AD5179523bD7e95951aa031be9c4D07dF7FDf4",
+    "demoOwnerKeyBlob": "0x1CA5f8B2e41D79F210ee373e646ADCDBD448797E",
+    "ownerActionTx": "0x92a2adbe0d20f5e0ce2c8c2ea1bb5c288ed5a198f946fe3272d2c5193d834166",
+    "deployedBy": "Deploy to mainnet workflow, run 2, commit 88d178f",
+    "fromBlock": 140363845,
+    "factoryVersion": 3,
+    "note": "Version 3 factory ($500 launch cap, no refund check), replaced on Dec 22, 2026. Its vaults still work on chain, and the page still finds them so owners can withdraw."
+  }
 }

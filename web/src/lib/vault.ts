@@ -110,6 +110,26 @@ export async function vaultOf(client: PublicClient, net: Network, owner: Address
   return v === zeroAddress ? undefined : getAddress(v);
 }
 
+/** The owner's vault from a factory this network's factory replaced, if any. */
+export async function olderVaultOf(client: PublicClient, net: Network, owner: Address): Promise<Address | undefined> {
+  for (const f of net.olderFactories ?? []) {
+    const v = await vaultOf(client, { ...net, factory: f.factory }, owner);
+    if (v) return v;
+  }
+  return undefined;
+}
+
+/** Where this vault was made: by the network's factory or an older one it replaced. */
+export async function findVaultOrigin(client: PublicClient, net: Network, vault: Address) {
+  const block = await vaultCreatedBlock(client, net, vault);
+  if (block !== undefined) return { block, older: false };
+  for (const f of net.olderFactories ?? []) {
+    const b = await vaultCreatedBlock(client, { ...net, factory: f.factory, fromBlock: f.fromBlock }, vault);
+    if (b !== undefined) return { block: b, older: true };
+  }
+  return undefined;
+}
+
 /** The block where the factory made this vault; undefined if this factory never made it. */
 export async function vaultCreatedBlock(client: PublicClient, net: Network, vault: Address) {
   // cacheTime 0: right after a create, a cached block number can be older than the vault.
