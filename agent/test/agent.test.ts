@@ -348,7 +348,10 @@ describe("mainnet deploy guards", () => {
     assert.equal(mainnetLaunchProblem(arb, 500n * d, [usdc, usdt]), undefined);
     assert.match(mainnetLaunchProblem(arb, 0n, []) ?? "", /needs a launch cap/);
     assert.match(mainnetLaunchProblem(arb, 100_001n * d, [usdc]) ?? "", /at most/);
+    // Robinhood Chain's USDG address is not Arbitrum One's.
     assert.match(mainnetLaunchProblem(arb, 500n * d, [usdg]) ?? "", /isn't one of the stablecoins/);
+    const arbUsdg = "0x004B506865409877C9fA29bfb1eBA929984B9bbC";
+    assert.equal(mainnetLaunchProblem(arb, 500n * d, [usdc, usdt, arbUsdg]), undefined);
     const rh = pickNetwork("robinhood", true) as Exclude<ReturnType<typeof pickNetwork>, string>;
     assert.equal(mainnetLaunchProblem(rh, 500n * d, [usdg]), undefined);
     assert.match(mainnetLaunchProblem(rh, 500n * d, [usdc]) ?? "", /isn't one of the stablecoins/);

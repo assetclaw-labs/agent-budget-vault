@@ -91,6 +91,8 @@ export const MAINNETS: Record<string, TestNetwork> = {
       { symbol: "USDC", address: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", decimals: 6 },
       // Tether's USDT0, the USDT that Arbitrum One uses now.
       { symbol: "USD\u20ae0", address: "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9", decimals: 6 },
+      // Paxos's USDG on Arbitrum One, from Arbiscan and Aave's USDG listing proposal.
+      { symbol: "USDG", address: "0x004B506865409877C9fA29bfb1eBA929984B9bbC", decimals: 6 },
     ],
   },
   robinhood: {

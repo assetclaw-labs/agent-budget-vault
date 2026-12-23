@@ -19,6 +19,7 @@ stablecoins (chain, token, symbol) AS (
   VALUES
     ('Arbitrum One', 0xaf88d065e77c8cC2239327C5EDb3A432268e5831, 'USDC'),
     ('Arbitrum One', 0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9, 'USDT0'),
+    ('Arbitrum One', 0x004B506865409877C9fA29bfb1eBA929984B9bbC, 'USDG'),
     ('Robinhood Chain', 0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168, 'USDG')
 ),
 events AS (
