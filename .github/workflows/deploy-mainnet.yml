@@ -8,7 +8,7 @@
 #
 # The launch cap is required, at most $100,000, and fixed in the factory for good. Its stablecoins
 # must be ones listed in agent/scripts/networks.ts; blank means all of them for the network
-# (USDC and USDT0 on Arbitrum One, USDG on Robinhood Chain, USDT on BNB Chain).
+# (USDC, USDT0 and USDG on Arbitrum One, USDG on Robinhood Chain, USDT on BNB Chain).
 
 name: Deploy to mainnet (real ETH or BNB)
 
@@ -27,7 +27,7 @@ on:
         description: "Launch cap in whole dollars, fixed for good (for example 500 or 5000). Required."
         required: true
       launch_tokens:
-        description: "Stablecoins the cap counts, comma-separated. Blank: USDC and USDT0 on Arbitrum One, USDG on Robinhood Chain, USDT on BNB Chain."
+        description: "Stablecoins the cap counts, comma-separated. Blank: USDC, USDT0 and USDG on Arbitrum One, USDG on Robinhood Chain, USDT on BNB Chain."
         required: false
         default: ""
       verifier_address:

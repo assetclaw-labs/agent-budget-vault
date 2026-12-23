@@ -2,7 +2,7 @@
 
 Three queries that read every AssetClaw vault on Arbitrum One and Robinhood Chain
 straight from the chain: no backend, no key. They count agent spending in the
-launch cap's stablecoins (USDC and USDT0 on Arbitrum One, USDG on Robinhood
+launch cap's stablecoins (USDC, USDT0 and USDG on Arbitrum One, USDG on Robinhood
 Chain), each at $1.
 
 | File | What it shows | Chart |

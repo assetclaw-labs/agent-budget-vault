@@ -115,7 +115,7 @@ with AssetClaw's launch cap to Arbitrum One (chain 42161), Robinhood Chain (chai
   (BNB on BNB Chain) for gas. The run works out the least it needs (about 32M gas at today's price, plus 30%) and
   stops early if the wallet is short.
 - A launch cap is required, at most $100,000, and is fixed in the factory for good.
-- Its stablecoins must be ones listed in [networks.ts](agent/scripts/networks.ts): USDC and USDT0
+- Its stablecoins must be ones listed in [networks.ts](agent/scripts/networks.ts): USDC, USDT0 and USDG
   on Arbitrum One, USDG on Robinhood Chain, USDT on BNB Chain. Leave launch_tokens blank to use all of them. Before
   sending anything, the run checks each one's symbol and decimals on-chain.
 - The Agent run can't reach these networks; it stays on the test networks. The Volume report
