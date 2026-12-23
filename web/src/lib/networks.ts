@@ -36,10 +36,11 @@ export interface Network {
   olderFactories?: { factory: Address; fromBlock: bigint }[];
 }
 
-function older(dep: { previousFactory?: { factory: string; fromBlock: number } }) {
-  return dep.previousFactory
-    ? [{ factory: getAddress(dep.previousFactory.factory), fromBlock: BigInt(dep.previousFactory.fromBlock) }]
-    : [];
+type OldFactory = { factory: string; fromBlock: number };
+/** Every factory a network's current one replaced, newest first: previousFactory, then olderFactories. */
+function older(dep: { previousFactory?: OldFactory; olderFactories?: OldFactory[] }) {
+  const list = [...(dep.previousFactory ? [dep.previousFactory] : []), ...(dep.olderFactories ?? [])];
+  return list.map((f) => ({ factory: getAddress(f.factory), fromBlock: BigInt(f.fromBlock) }));
 }
 
 function names(map: Record<string, string>): Record<Address, string> {

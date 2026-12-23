@@ -52,16 +52,21 @@ for (const id of wanted) {
     fs.writeFileSync(path.join(outDir, `volume-${id}.json`), JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2));
     summary.push(section(net.name, net.explorer, v));
     console.log(`${net.name}: ${v.vaults.length} vaults, ${v.rows.length} payments.`);
-    // On a real network, keep counting the factory this one replaced: its vaults still hold money.
-    const prev = MAINNETS[id] && dep.previousFactory?.factory ? getAddress(dep.previousFactory.factory as Address) : undefined;
-    if (prev) {
-      const pv = await readVolume(client, prev, {
-        fromBlock: BigInt(dep.previousFactory.fromBlock ?? fromBlock),
-        log: (m) => console.log(`${net.name} (older factory): ${m}`),
+    // On a real network, keep counting the factories this one replaced: their vaults still hold money.
+    const olders: { factory: string; fromBlock?: number }[] = MAINNETS[id]
+      ? [...(dep.previousFactory ? [dep.previousFactory] : []), ...(dep.olderFactories ?? [])]
+      : [];
+    for (const [i, old] of olders.entries()) {
+      if (!old?.factory) continue;
+      const label = `${net.name} (older factory${olders.length > 1 ? ` ${i + 1}` : ""})`;
+      const pv = await readVolume(client, getAddress(old.factory as Address), {
+        fromBlock: BigInt(old.fromBlock ?? fromBlock),
+        log: (m) => console.log(`${label}: ${m}`),
       });
-      fs.writeFileSync(path.join(outDir, `volume-${id}-previous.json`), JSON.stringify(pv, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2));
-      summary.push(section(`${net.name} (older factory)`, net.explorer, pv));
-      console.log(`${net.name} (older factory): ${pv.vaults.length} vaults, ${pv.rows.length} payments.`);
+      const file = i === 0 ? `volume-${id}-previous.json` : `volume-${id}-older-${i}.json`;
+      fs.writeFileSync(path.join(outDir, file), JSON.stringify(pv, (_, x) => (typeof x === "bigint" ? x.toString() : x), 2));
+      summary.push(section(label, net.explorer, pv));
+      console.log(`${label}: ${pv.vaults.length} vaults, ${pv.rows.length} payments.`);
     }
   } catch (e) {
     failed++;
