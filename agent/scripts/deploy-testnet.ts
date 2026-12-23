@@ -156,7 +156,7 @@ const out = {
   mlDsa44Verifier: inner,
   demoOwnerKeyBlob: pqKey.blob,
   factory: result.factory,
-  factoryVersion: 3,
+  factoryVersion: 4,
   launchCapDollars: capDollars,
   launchTokens: result.launchTokens,
   demoVault: result.demoVault,
