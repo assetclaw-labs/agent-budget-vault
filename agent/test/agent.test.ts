@@ -256,6 +256,7 @@ describe("MCP server", () => {
       "vault_call_from_build",
       "vault_pay",
       "vault_private_payout_ref",
+      "vault_shared_request",
     ]);
   });
 

@@ -24,6 +24,7 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
+import { type SharedRequest, readShared, sharedCall, sharedPay, waitForSharedAnswer } from "./shared.ts";
 import { type Agent, VaultRuleError, callContract, fromBuild, pay, privatePayoutRef, readBudget } from "./vault.ts";
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/, "an 0x address");
@@ -54,8 +55,29 @@ async function guarded(fn: () => Promise<string>) {
   }
 }
 
+/** How long a tool waits for the shared budget's answer before saying it is still waiting. */
+const SHARED_WAIT_MS = 90_000;
+
 export function createServer({ client, agent, vault }: ServerConfig): McpServer {
   const server = new McpServer({ name: "agent-budget-vault", version: "0.1.0" });
+
+  /** For a vault linked into a shared budget: waits for the answer and says what happened. */
+  async function answer(req: SharedRequest, what: string): Promise<string> {
+    const a = await waitForSharedAnswer(client, vault, req, { timeoutMs: SHARED_WAIT_MS });
+    const after = a.seconds !== undefined ? ` after ${a.seconds} s` : "";
+    switch (a.outcome) {
+      case "done":
+        return `${what} went through: the shared budget approved it${after}. Request ${req.hash}, answer ${a.hash}`;
+      case "refused":
+        return `Refused by the shared budget${after}: the owner's vaults on other chains have used too much of today's shared cap. Nothing was spent and the budget is back. Request ${req.hash}`;
+      case "failed":
+        return `Approved, but the vault's own rules no longer allowed it (for example it was paused), so nothing was spent. Request ${req.hash}, answer ${a.hash}`;
+      case "expired":
+        return `No answer came within the vault's hour, so the request was given up and nothing was spent. Request ${req.hash}`;
+      default:
+        return `Asked the shared budget (request id ${req.id}, transaction ${req.hash}). No answer yet; check again with vault_shared_request.`;
+    }
+  }
 
   server.registerTool(
     "vault_budget",
@@ -69,6 +91,7 @@ export function createServer({ client, agent, vault }: ServerConfig): McpServer 
     ({ token }) =>
       guarded(async () => {
         const b = await readBudget(client, vault, agent.account.address, getAddress(token));
+        const shared = await readShared(client, vault);
         const f = (v: bigint) => `${formatUnits(v, b.decimals)} ${b.symbol}`;
         return JSON.stringify(
           {
@@ -82,6 +105,13 @@ export function createServer({ client, agent, vault }: ServerConfig): McpServer 
             perDay: f(b.perDay),
             availableNow: f(b.available),
             vaultBalance: f(b.vaultBalance),
+            sharedBudget: shared?.linked
+              ? {
+                  linked: true,
+                  capPerDayUsd: formatUnits(shared.capUsd, 18),
+                  note: "Payments and calls wait a few seconds for the shared budget across the owner's chains to approve them.",
+                }
+              : { linked: false },
           },
           null,
           2,
@@ -102,7 +132,11 @@ export function createServer({ client, agent, vault }: ServerConfig): McpServer 
       guarded(async () => {
         const t = getAddress(token);
         const value = parseUnits(amount, await tokenDecimals(client, t));
-        const hash = await pay(client, agent, { vault, token: t, to: getAddress(to), amount: value });
+        const req = { vault, token: t, to: getAddress(to), amount: value };
+        if ((await readShared(client, vault))?.linked) {
+          return answer(await sharedPay(client, agent, req), `Paying ${amount} to ${getAddress(to)}`);
+        }
+        const hash = await pay(client, agent, req);
         return `Paid ${amount} to ${getAddress(to)}. Transaction ${hash}`;
       }),
   );
@@ -125,14 +159,18 @@ export function createServer({ client, agent, vault }: ServerConfig): McpServer 
       guarded(async () => {
         const t = getAddress(token);
         const value = parseUnits(amount, await tokenDecimals(client, t));
-        const hash = await callContract(client, agent, {
+        const req = {
           vault,
           token: t,
           amount: value,
           target: getAddress(target),
           data: data as Hex,
           ref: ref as Hex | undefined,
-        });
+        };
+        if ((await readShared(client, vault))?.linked) {
+          return answer(await sharedCall(client, agent, req), `Calling ${getAddress(target)} with up to ${amount}`);
+        }
+        const hash = await callContract(client, agent, req);
         return `Called ${getAddress(target)} with up to ${amount}. Transaction ${hash}`;
       }),
   );
@@ -154,8 +192,30 @@ export function createServer({ client, agent, vault }: ServerConfig): McpServer 
     ({ steps, ref }) =>
       guarded(async () => {
         const call = fromBuild(steps.map((s) => ({ to: s.to as Address, data: s.data as Hex, value: s.value })));
+        // The build's call data goes through unchanged, so AssetClaw's fee and referral stay in it.
+        if ((await readShared(client, vault))?.linked) {
+          const req = await sharedCall(client, agent, { vault, ...call, ref: ref as Hex | undefined });
+          return answer(req, `The build through ${call.target}, up to ${call.amount} (smallest units),`);
+        }
         const hash = await callContract(client, agent, { vault, ...call, ref: ref as Hex | undefined });
         return `Sent the build through the vault: ${call.target}, up to ${call.amount} (smallest units). Transaction ${hash}`;
+      }),
+  );
+
+  server.registerTool(
+    "vault_shared_request",
+    {
+      title: "Check a shared-budget request",
+      description:
+        "For a vault linked into a shared budget across chains: says whether a request was paid or called, refused, failed or is still waiting for the shared budget's answer.",
+      inputSchema: { id: z.string().regex(/^\d+$/, "the request id"), hash: bytes32.describe("The request's transaction") },
+      annotations: { readOnlyHint: true },
+    },
+    ({ id, hash }) =>
+      guarded(async () => {
+        const receipt = await client.getTransactionReceipt({ hash: hash as Hex });
+        const req = { id: BigInt(id), hash: hash as Hex, blockNumber: receipt.blockNumber };
+        return answer(req, `Request ${id}`);
       }),
   );
 

@@ -111,7 +111,7 @@ export async function readBudget(
   };
 }
 
-function checkBudget(b: Budget, amount: bigint) {
+export function checkBudget(b: Budget, amount: bigint) {
   if (amount <= 0n) throw new VaultRuleError("amount", "The amount must be more than zero.");
   if (b.paused) throw new VaultRuleError("paused", "The owner has paused this vault.");
   if (!b.active) throw new VaultRuleError("agent", "This key is not an active agent on the vault.");
