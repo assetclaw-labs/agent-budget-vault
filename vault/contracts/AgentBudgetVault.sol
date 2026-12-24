@@ -229,6 +229,7 @@ contract AgentBudgetVault is ReentrancyGuard {
 
     /// @notice An agent pays an approved wallet directly.
     function pay(address token, address to, uint256 amount) external nonReentrant {
+        _checkDirectSpend();
         if (!allowedRecipients[to]) revert RecipientNotAllowed(to);
         _useBudget(msg.sender, token, amount);
         IERC20(token).safeTransfer(to, amount);
@@ -245,18 +246,41 @@ contract AgentBudgetVault is ReentrancyGuard {
         nonReentrant
         returns (uint256 spent)
     {
-        if (data.length < 4) revert CallNotAllowed(target, bytes4(0));
-        bytes4 selector = bytes4(data[:4]);
-        if (!allowedCalls[target][selector]) revert CallNotAllowed(target, selector);
-        // Never let an agent call a token or the vault itself, even if allowlisted by mistake.
-        if (target == token || target == address(this)) revert CallNotAllowed(target, selector);
-        _checkRefundArgument(target, selector, data);
+        _checkDirectSpend();
+        bytes4 selector = _checkCall(token, target, data);
 
         _useBudget(msg.sender, token, amount);
         spent = _callWithExactApproval(IERC20(token), amount, target, data);
         if (spent < amount) _refundBudget(msg.sender, token, amount - spent);
 
         emit AgentCalled(msg.sender, target, selector, token, spent, ref);
+    }
+
+    /// @dev The checks every agent call goes through: an approved contract and function, never
+    /// the token or the vault itself, and the refund check if the owner turned it on.
+    function _checkCall(address token, address target, bytes calldata data) internal view returns (bytes4 selector) {
+        if (data.length < 4) revert CallNotAllowed(target, bytes4(0));
+        selector = bytes4(data[:4]);
+        if (!allowedCalls[target][selector]) revert CallNotAllowed(target, selector);
+        // Never let an agent call a token or the vault itself, even if allowlisted by mistake.
+        if (target == token || target == address(this)) revert CallNotAllowed(target, selector);
+        _checkRefundArgument(target, selector, data);
+    }
+
+    /// @dev Hook for vault versions that route agent spending another way (see
+    /// shared/SharedAgentBudgetVault.sol). This version lets pay and execute run directly.
+    function _checkDirectSpend() internal view virtual {}
+
+    /// @dev Hook for vault versions with more settings: whether `s` may be part of the first
+    /// budget. This version has none.
+    function _isExtraSetupAction(bytes4) internal view virtual returns (bool) {
+        return false;
+    }
+
+    /// @dev Hook for vault versions with more settings: whether the action takes effect at once.
+    /// This version has none, so any other selector is unknown.
+    function _takesEffectNowExtra(bytes4 s, bytes calldata) internal view virtual returns (bool) {
+        revert UnknownAction(s);
     }
 
     /// @dev If the owner named a refund argument for this call, it must be a clean address
@@ -379,7 +403,7 @@ contract AgentBudgetVault is ReentrancyGuard {
             if (
                 s != this.setAgent.selector && s != this.setTokenLimit.selector && s != this.setCallAllowed.selector
                     && s != this.setRefundArgument.selector && s != this.setRecipientAllowed.selector
-                    && s != this.setPrivateRecipientsRoot.selector
+                    && s != this.setPrivateRecipientsRoot.selector && !_isExtraSetupAction(s)
             ) revert NotASetupAction(s);
             _run(action);
         }
@@ -610,7 +634,7 @@ contract AgentBudgetVault is ReentrancyGuard {
         ) {
             return false;
         }
-        revert UnknownAction(s);
+        return _takesEffectNowExtra(s, args);
     }
 
     function _run(bytes calldata action) internal {

@@ -70,6 +70,17 @@ Known limits:
 - The backup file holds the blob's address for each chain, outside the encryption. The page checks
   that address's code before use, so a changed address makes the key fail and leaks nothing.
 
+### Shared budget (factory VERSION 5, not deployed)
+
+| If this is lost or attacked | The most it can do |
+| --- | --- |
+| **The SharedBudgetLedger on Reactive Network** (a bug, or Reactive itself) | Answer yes when it should say no, which still can't take any agent past its own vault's caps, allow lists or pause; or stop answering, which makes linked vaults wait. After an hour anyone can give a request up and its budget comes back. |
+| **A chain's SharedBudgetHub** | Nothing beyond the ledger's power: it holds no tokens, only its factory's vaults can report to it, and only Reactive's proxy, for the ledger, can answer through it. |
+| **The ledger's deployer key** | Until `lock()`, add a hub for a chain that has none. It can't change a total or remove a hub. |
+| **An owner address held by someone else on another chain** (possible for smart-contract wallets) | Join that owner's group there and use up or lower the shared cap, so payments wait or are refused. No money moves. |
+
+See [docs/shared-budget.md](docs/shared-budget.md).
+
 ## Out of scope
 
 - Arbitrum, Robinhood Chain, BNB Smart Chain and their sequencers, bridges and signatures. The
