@@ -93,6 +93,16 @@ test's handler. CI runs it for five minutes on every push. To run it yourself (n
 npm run fuzz:medusa
 ```
 
+[test/SharedBudget.t.sol](test/SharedBudget.t.sol) has 26 more tests for the shared budget across
+chains (factory VERSION 5, [docs/shared-budget.md](../docs/shared-budget.md)). They run two chains
+in one test network and play Reactive Network: each hub log goes to the ledger, and each answer
+comes back through that chain's callback proxy. They cover two requests at once where only one
+fits, the vault's own caps still applying, unspent amounts given back, a failed call, a pause or a
+removed wallet before the answer, a request given up before or after the ledger saw it, a
+duplicate log, the lowest cap winning, the 48-hour wait to raise or unlink, the daily reset, who
+can answer or report, and the contract sizes. A fuzz test sends random requests on both chains at
+once and checks the total never passes the cap.
+
 The Slither scan results are in [docs/security-scan.md](../docs/security-scan.md).
 
 ```

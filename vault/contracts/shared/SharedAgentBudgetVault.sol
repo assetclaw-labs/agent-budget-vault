@@ -243,8 +243,8 @@ contract SharedAgentBudgetVault is AgentBudgetVault, ISharedBudgetVault {
         if (sharedCapUsd != 0) revert SharedBudgetOn();
     }
 
-    function _isExtraSetupAction(bytes4 s) internal view override returns (bool) {
-        return s == this.setSharedBudget.selector;
+    function _isExtraSetupAction(bytes4 s) internal pure override returns (bool) {
+        return s == SharedAgentBudgetVault.setSharedBudget.selector;
     }
 
     /// @dev Linking and lowering the cap tighten limits; raising it and unlinking loosen them.

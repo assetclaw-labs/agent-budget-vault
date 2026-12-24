@@ -3,7 +3,6 @@ pragma solidity 0.8.28;
 
 import {ReactivePayer} from "./ReactivePayer.sol";
 import {IReactivePayable, IReactiveSystem, ISharedBudgetHub, LogRecord} from "./ISharedBudget.sol";
-import {SharedBudgetHub} from "./SharedBudgetHub.sol";
 
 /// @title SharedBudgetLedger
 /// @notice A reactive contract on Reactive Network that keeps one daily dollar total for all of
@@ -29,10 +28,12 @@ contract SharedBudgetLedger is ReactivePayer {
     /// @dev Reactive's wildcard for "any value" in a subscription.
     uint256 internal constant REACTIVE_IGNORE = 0xa65f96fc951c35ead38878e0f0b7a3c744a6f5ccc1476b313353ce31712313ad;
 
-    uint256 public constant LINKED_TOPIC = uint256(SharedBudgetHub.Linked.selector);
-    uint256 public constant REQUESTED_TOPIC = uint256(SharedBudgetHub.SpendRequested.selector);
-    uint256 public constant SETTLED_TOPIC = uint256(SharedBudgetHub.SpendSettled.selector);
-    uint256 public constant RELEASED_TOPIC = uint256(SharedBudgetHub.SpendReleased.selector);
+    /// @dev The SharedBudgetHub events the ledger reads (the tests check they match the hub).
+    uint256 public constant LINKED_TOPIC = uint256(keccak256("Linked(address,address,uint256,uint64)"));
+    uint256 public constant REQUESTED_TOPIC =
+        uint256(keccak256("SpendRequested(address,address,uint256,uint256,uint256,uint64)"));
+    uint256 public constant SETTLED_TOPIC = uint256(keccak256("SpendSettled(address,uint256,uint256)"));
+    uint256 public constant RELEASED_TOPIC = uint256(keccak256("SpendReleased(address,uint256)"));
 
     /// @notice Most vaults one group can link. More would only be refused.
     uint256 public constant MAX_MEMBERS = 8;

@@ -445,6 +445,13 @@ contract SharedBudgetTest is SharedFixture {
         assertEq(sys.callbackCount(), before, "ignored");
     }
 
+    function test_ledgerReadsTheHubsEvents() public view {
+        assertTrue(ledger.LINKED_TOPIC() == uint256(SharedBudgetHub.Linked.selector), "Linked");
+        assertTrue(ledger.REQUESTED_TOPIC() == uint256(SharedBudgetHub.SpendRequested.selector), "SpendRequested");
+        assertTrue(ledger.SETTLED_TOPIC() == uint256(SharedBudgetHub.SpendSettled.selector), "SpendSettled");
+        assertTrue(ledger.RELEASED_TOPIC() == uint256(SharedBudgetHub.SpendReleased.selector), "SpendReleased");
+    }
+
     function test_hubsLockedAfterSetUp() public {
         vm.expectRevert(SharedBudgetLedger.NotOwner.selector);
         ledger.addHub(1, address(0x1234));
