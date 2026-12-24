@@ -20,6 +20,7 @@ import {
   custom,
   encodeFunctionData,
   erc20Abi,
+  getAddress,
   keccak256,
   stringToHex,
   zeroAddress,
@@ -133,7 +134,7 @@ describe("shared budget tools", () => {
     assert.equal(s.linked, true);
     assert.equal(s.capUsd, 500n * 10n ** 18n);
     assert.equal(s.group, owner.account.address);
-    assert.deepEqual(s.tokens, [usdc]);
+    assert.deepEqual(s.tokens, [getAddress(usdc)]);
     assert.equal(await isLinked(client, vault), true);
   });
 
