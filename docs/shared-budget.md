@@ -115,3 +115,32 @@ Sepolia and Ethereum Sepolia. On mainnet, both Arbitrum chains AssetClaw uses ar
 4. AssetClaw's backend and the Agent budget page accept the new factory next to the current ones.
 
 Each deploy uses a key and test or real gas, so each one waits for the owner's go-ahead.
+
+## Testnet demo (January)
+
+Two workflows, both started by hand from GitHub's Actions tab:
+
+1. **Deploy the shared budget (test networks)** runs `agent/scripts/deploy-shared.ts`: the ledger
+   on Lasna, then on Base Sepolia and Ethereum Sepolia the verifier, a worthless test dollar token
+   (tUSD), the hub and the VERSION 5 factory, then `addHub` for both and `lock`. It checks each
+   RPC's chain id and the wallet's balance on all three networks before sending anything, and it
+   refuses to deploy the ledger before Jan 1, 2027 unless told to. It uses the test-only wallet in
+   the `SEPOLIA_DEPLOYER_KEY` secret, which needs free test ETH on both Sepolias and lREACT on
+   Lasna (Reactive's faucet gives 100 lREACT per Sepolia ETH). Save the JSON from its artifact as
+   `deployments/shared-testnet.json`.
+2. **Shared budget demo** runs `agent/scripts/shared-demo.ts`. The test wallet owns one demo vault
+   on each Sepolia, linked under a $500 shared cap, and each vault alone would allow the whole $500.
+   Each round, the agent asks both vaults at the same moment for 60% of what is left of today's
+   shared budget: either request fits alone, both together don't, so the ledger must approve
+   exactly one. The run's summary lists every request and answer transaction and the time between
+   them. About ten rounds fit in one day's budget.
+
+The demo vaults' post-quantum key is a placeholder no one can sign for, since the demo never needs
+an owner action; the wallet alone can still pause them. Reactive's Builder Rewards entry also asks
+for a message signed by the deployer wallet and a payout address, which are the owner's to give.
+
+## Agent tools
+
+`agent/src/shared.ts` has `sharedPay`, `sharedCall` and `waitForSharedAnswer`. The MCP server's
+`vault_pay`, `vault_call` and `vault_call_from_build` use them automatically when the vault is
+linked, and wait up to 90 seconds for the answer; `vault_shared_request` checks a request later.

@@ -1,0 +1,64 @@
+# The shared daily budget's demo on test networks. Needs deployments/shared-testnet.json from
+# "Deploy the shared budget (test networks)". Each round asks both demo vaults (Base Sepolia and
+# Ethereum Sepolia) for 60% of what's left of today's shared budget at the same moment: the
+# ledger on Reactive must approve one and refuse the other. The summary lists every transaction
+# and how long each answer took. Runs only when someone taps "Run workflow".
+#
+# Uses the test-only wallet (secret SEPOLIA_DEPLOYER_KEY), which owns the demo vaults and pays the
+# agent's test gas. Test tokens only.
+
+name: Shared budget demo
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: "How many rounds (1 to 30). About 10 fit in one day's budget."
+        required: false
+        default: "10"
+      shared_cap:
+        description: "The demo vaults' shared cap in whole dollars, used only when they are first made."
+        required: false
+        default: "500"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shared-demo
+  cancel-in-progress: false
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+
+      - name: Install
+        working-directory: agent
+        run: npm ci
+
+      - name: Run the rounds
+        working-directory: agent
+        env:
+          DEPLOYER_KEY: ${{ secrets.SEPOLIA_DEPLOYER_KEY }}
+          ROUNDS: ${{ inputs.rounds }}
+          SHARED_CAP: ${{ inputs.shared_cap }}
+          OUT_FILE: ${{ runner.temp }}/shared-demo.json
+        run: node scripts/shared-demo.ts
+
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: shared-demo-results
+          path: ${{ runner.temp }}/shared-demo.json
+          if-no-files-found: ignore

@@ -1,0 +1,85 @@
+# Deploys the shared daily budget's testnet demo: the SharedBudgetLedger on Reactive's Lasna
+# testnet, and a SharedBudgetHub and SharedBudgetVaultFactory (VERSION 5) on Base Sepolia and
+# Ethereum Sepolia, then links them and checks everything on-chain. Runs only when someone taps
+# "Run workflow" on GitHub. Test networks only: the script can't reach a real network.
+#
+# Uses the same test-only wallet as the other test deploys (secret SEPOLIA_DEPLOYER_KEY). It needs
+# free test ETH on Base Sepolia and Ethereum Sepolia and lREACT on Lasna; the run checks all three
+# before sending anything and says what's missing. See docs/shared-budget.md.
+
+name: Deploy the shared budget (test networks)
+
+on:
+  workflow_dispatch:
+    inputs:
+      allow_before_january:
+        description: "Type yes to deploy the ledger before Jan 1, 2027 (it then won't count as new for Reactive's January Builder Rewards)."
+        required: false
+        default: "no"
+      ledger_funding:
+        description: "lREACT sent to the ledger on Lasna for its reactive transactions."
+        required: false
+        default: "5"
+      hub_funding:
+        description: "Test ETH sent to each hub for Reactive's callbacks."
+        required: false
+        default: "0.01"
+      verifier_base_sepolia:
+        description: "Post-quantum verifier already on Base Sepolia (0x...), to reuse it. Leave empty to deploy one."
+        required: false
+        default: ""
+      verifier_ethereum_sepolia:
+        description: "Post-quantum verifier already on Ethereum Sepolia (0x...), to reuse it. Leave empty to deploy one."
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-shared-testnet
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            vault/package-lock.json
+            agent/package-lock.json
+
+      - name: Install and build
+        run: |
+          (cd vault && npm ci && npx hardhat build)
+          (cd agent && npm ci)
+
+      - name: Run the tests first
+        run: |
+          (cd vault && npm test)
+          (cd agent && npm run typecheck && npm test)
+
+      - name: Deploy, link and check on-chain
+        working-directory: agent
+        env:
+          DEPLOYER_KEY: ${{ secrets.SEPOLIA_DEPLOYER_KEY }}
+          ALLOW_BEFORE_JANUARY: ${{ inputs.allow_before_january }}
+          LEDGER_FUNDING: ${{ inputs.ledger_funding }}
+          HUB_FUNDING: ${{ inputs.hub_funding }}
+          VERIFIER_BASE_SEPOLIA: ${{ inputs.verifier_base_sepolia }}
+          VERIFIER_ETHEREUM_SEPOLIA: ${{ inputs.verifier_ethereum_sepolia }}
+          OUT_FILE: ${{ runner.temp }}/shared-testnet.json
+        run: node scripts/deploy-shared.ts
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: shared-testnet-addresses
+          path: ${{ runner.temp }}/shared-testnet.json
