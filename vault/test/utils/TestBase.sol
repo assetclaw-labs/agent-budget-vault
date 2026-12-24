@@ -3,6 +3,12 @@ pragma solidity 0.8.28;
 
 /// Cheatcodes the test runner provides (the subset these tests use).
 interface Vm {
+    struct Log {
+        bytes32[] topics;
+        bytes data;
+        address emitter;
+    }
+
     function prank(address) external;
     function startPrank(address) external;
     function stopPrank() external;
@@ -12,6 +18,10 @@ interface Vm {
     function expectRevert() external;
     function assume(bool) external;
     function chainId(uint256) external;
+    function etch(address, bytes calldata) external;
+    function deal(address, uint256) external;
+    function recordLogs() external;
+    function getRecordedLogs() external returns (Log[] memory);
 }
 
 abstract contract TestBase {
