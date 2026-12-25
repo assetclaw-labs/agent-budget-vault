@@ -4,9 +4,9 @@
   "verifier": "0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE",
   "keccakHelper": "0x3A506A53BC4Af9A2efB8eE54C24C544769a0D609",
   "mlDsa44Verifier": "0x995Fc75f23acB843C72624164575e69444bF4ca8",
-  "demoOwnerKeyBlob": "0x0337420415157a3a20499146e467Cca53F0D90a5",
-  "factory": "0x591b7af658A2e0daF55B0535335d4f73D951562c",
-  "factoryVersion": 4,
+  "demoOwnerKeyBlob": "0xF5654BED9eB3917B99a0C7703fb285956A8C03F2",
+  "factory": "0x26F7ddF031B610F9fa45eC8723131744291D72dC",
+  "factoryVersion": 6,
   "launchCapDollars": "500",
   "launchTokens": [
     "0xaf88d065e77c8cC2239327C5EDb3A432268e5831",
@@ -18,29 +18,39 @@
     "0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9": "USDT0",
     "0x004B506865409877C9fA29bfb1ebA929984B9bbC": "USDG"
   },
-  "demoVault": "0x43509723839c96e1b67524f2055E57822477c92e",
-  "ownerActionTx": "0x68ac9e4bd1154abb3bf717af238bbc1c97539ba789cc012740fc4daccfe95b84",
-  "ownerActionGas": "1336152",
-  "deployedAt": "2026-12-23",
-  "deployedBy": "Deploy to mainnet workflow, run 8, commit ac67ccd",
-  "note": "Real network. Copied from the run's log. Factory VERSION 4 (the run's log prints 3 from a stale label in the deploy script; the contract is VERSION 4). Launch tokens USDC, USDT0 and USDG, with AssetClaw's $500 launch cap: agents can spend only while a vault holds at most $500 of them together. It has no admin key, and the deploy wallet has no power over it. Not yet reviewed by an outside auditor.",
+  "demoVault": "0x097CC16411FF696b8d70C1978BacE2bF9E36156E",
+  "ownerActionTx": "0xa3deacbda4c09b6d4eae1ea5d699fe03df6b4578265c35dfa6551ccd1e709ceb",
+  "ownerActionGas": "1332548",
+  "deployedAt": "2026-12-25",
+  "deployedBy": "Deploy to mainnet workflow, run 11, commit c0140d8",
+  "note": "Real network. Copied from the run's log. Factory VERSION 6 (checked on-chain; the run's log prints 4 from a stale label in the deploy script): a revoked agent can't come back through a change already queued, and vaults check who an approved call names for a refund. It has AssetClaw's $500 launch cap: agents can spend only while a vault holds at most $500 of the launch tokens. It has no admin key, and the deploy wallet has no power over it. Not yet reviewed by an outside auditor.",
   "fromBlock": 534171568,
   "fromBlockNote": "Kept from the older factory as a safe lower bound: the new factory is newer, so none of its vaults is older. Safe to replace with the new demo vault's block later.",
   "previousFactory": {
-    "factory": "0x933931bca66000d04A83514b3884C208287B57f9",
-    "demoVault": "0xedB30a607FAdF41aa198AE75C4213d2fB0F1de92",
-    "demoOwnerKeyBlob": "0x1BCEF49e644bA40bB45cDc7fEd0Dc06E1FD1c759",
-    "ownerActionTx": "0x974182f4134a26b18e618290c08f1402c31b17ee1edb69d00a427b1755628ac9",
-    "deployedBy": "Deploy to mainnet workflow, commit 50cb2b9 (Dec 22 run before run 7)",
+    "factory": "0x591b7af658A2e0daF55B0535335d4f73D951562c",
+    "demoVault": "0x43509723839c96e1b67524f2055E57822477c92e",
+    "demoOwnerKeyBlob": "0x0337420415157a3a20499146e467Cca53F0D90a5",
+    "ownerActionTx": "0x68ac9e4bd1154abb3bf717af238bbc1c97539ba789cc012740fc4daccfe95b84",
+    "deployedBy": "Deploy to mainnet workflow, run 8, commit ac67ccd",
     "fromBlock": 534171568,
     "factoryVersion": 4,
-    "launchTokens": [
-      "USDC",
-      "USDT0"
-    ],
-    "note": "Version 4 factory (refund check; launch tokens USDC and USDT0), replaced on Dec 23, 2026 by the one that also takes USDG. Its vaults still work on chain, and the page still finds them so owners can withdraw."
+    "note": "Version 4 factory (refund check), replaced on Dec 25, 2026 by VERSION 6, whose vaults keep a revoked agent revoked. Its vaults still work on chain, and the page still finds them so owners can withdraw. When revoking an agent on one of them, also cancel its waiting changes (the page does this)."
   },
   "olderFactories": [
+    {
+      "factory": "0x933931bca66000d04A83514b3884C208287B57f9",
+      "demoVault": "0xedB30a607FAdF41aa198AE75C4213d2fB0F1de92",
+      "demoOwnerKeyBlob": "0x1BCEF49e644bA40bB45cDc7fEd0Dc06E1FD1c759",
+      "ownerActionTx": "0x974182f4134a26b18e618290c08f1402c31b17ee1edb69d00a427b1755628ac9",
+      "deployedBy": "Deploy to mainnet workflow, commit 50cb2b9 (Dec 22 run before run 7)",
+      "fromBlock": 534171568,
+      "factoryVersion": 4,
+      "launchTokens": [
+        "USDC",
+        "USDT0"
+      ],
+      "note": "Version 4 factory (refund check; launch tokens USDC and USDT0), replaced on Dec 23, 2026 by the one that also takes USDG. Its vaults still work on chain, and the page still finds them so owners can withdraw."
+    },
     {
       "factory": "0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8",
       "demoVault": "0x0E3010e3100300f14239CAd538d5Db12FfD4fD0E",
