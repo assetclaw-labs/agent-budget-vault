@@ -158,7 +158,8 @@ contract SharedBudgetLedger is ReactivePayer {
     /// @notice What the group has used of today's shared budget (UTC day), in dollars with 18 decimals.
     function spentToday(address group) external view returns (uint256) {
         Usage memory u = _usage[group];
-        return u.day == _today() ? u.spentUsd : 0;
+        // A day before today means nothing has been counted yet today.
+        return u.day < _today() ? 0 : u.spentUsd;
     }
 
     function requestKey(uint256 chainId, address vault, uint256 id) public pure returns (bytes32) {
@@ -222,7 +223,7 @@ contract SharedBudgetLedger is ReactivePayer {
             }
         }
         if (m.length >= MAX_MEMBERS) return; // its requests are refused
-        m.push(Member({chainId: chainId, vault: vault, capUsd: capUsd}));
+        _members[group].push(Member({chainId: chainId, vault: vault, capUsd: capUsd}));
         groupOf[key] = group;
         emit MemberSet(group, chainId, vault, capUsd);
     }

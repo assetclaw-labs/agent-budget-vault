@@ -87,7 +87,7 @@ Known limits:
 
 | If this is lost or attacked | The most it can do |
 | --- | --- |
-| **The SharedBudgetLedger on Reactive Network** (a bug, or Reactive itself) | Answer yes when it should say no, which still can't take any agent past its own vault's caps, allow lists or pause; or stop answering, which makes linked vaults wait. After an hour anyone can give a request up and its budget comes back, and a yes that arrives more than an hour after the request is given back instead of spent, so answers held up during an outage can't land all at once (factory VERSION 7). |
+| **The SharedBudgetLedger on Reactive Network** (a bug, or Reactive itself) | Answer yes when it should say no, which still can't take any agent past its own vault's caps, allow lists or pause; or stop answering, which makes linked vaults wait. After an hour anyone can give a request up and its budget comes back, and a yes that arrives more than an hour after the request is given back instead of spent, so answers held up during an outage can't land all at once; and budget given back for a request is only what hasn't refilled since it was made, so stale requests can't become fresh budget (factory VERSION 7). |
 | **A chain's SharedBudgetHub** | Nothing beyond the ledger's power: it holds no tokens, only its factory's vaults can report to it, and only Reactive's proxy, for the ledger, can answer through it. |
 | **The ledger's deployer key** | Until `lock()`, add a hub for a chain that has none. It can't change a total or remove a hub. |
 | **An owner address held by someone else on another chain** (possible for smart-contract wallets) | Join that owner's group there and use up or lower the shared cap, so payments wait or are refused. No money moves. |
@@ -111,9 +111,9 @@ Every push to `main` and every pull request runs [CI](.github/workflows/ci.yml):
 | Check | What it covers |
 | --- | --- |
 | Vault tests (Hardhat, Solidity) | Unit tests of every rule, plus invariant tests that run random sequences of agent, owner, guardian and attacker calls and check six rules after each step: no attack works, spending never beats the refilling cap, caps never go up without the wait, owner settings never change without both keys, money only reaches approved places, and no approval is left behind. |
-| Medusa fuzzing | Trail of Bits' Medusa fuzzer runs the same six rules for five minutes on each commit, with its own call sequences. It catches planted bugs such as a skipped recipient check or a doubled daily cap. |
+| Medusa fuzzing | Trail of Bits' Medusa fuzzer runs the same six rules for five minutes on each commit, with its own call sequences, including the owner revoking the agent and anyone running a waiting extension afterwards (a revoked agent must never come back that way). It catches planted bugs such as a skipped recipient check or a doubled daily cap. |
 | ML-DSA-44 test cases | Both verifiers (Solidity and Stylus Rust) must give the right answer on 15 NIST cases, 129 cases from a browser library, and all 180 cases of Google's Wycheproof ML-DSA-44 verification set, including bad lengths, wrong contexts and changed bytes. Wycheproof's zero-key cases verify by design, so a test checks that the owner tools refuse to register those keys (an off-chain check, see Known limits). |
 | Agent tests | End-to-end tests of the TypeScript tools and MCP server on a local chain. |
-| Slither | Static analysis. CI fails on any new High or Medium finding that isn't in the reviewed list, [docs/slither-reviewed.json](docs/slither-reviewed.json). Each reviewed finding is explained in [docs/security-scan.md](docs/security-scan.md). |
+| Slither | Static analysis of the vault, its factory and the shared-budget contracts (`contracts/shared/`). CI fails on any new High or Medium finding that isn't in the reviewed list, [docs/slither-reviewed.json](docs/slither-reviewed.json). Each reviewed finding is explained in [docs/security-scan.md](docs/security-scan.md). |
 
 Passing these checks is not an audit.

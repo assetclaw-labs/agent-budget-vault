@@ -2,7 +2,7 @@
 // can't read Hardhat 3's build output. Uses the same npm solc compilers as hardhat.config.ts, so
 // nothing downloads a compiler.
 //
-//   node scripts/tool-build.mjs <out dir>            contracts/ only (for Slither)
+//   node scripts/tool-build.mjs <out dir>            contracts/ and contracts/shared/ (for Slither)
 //   node scripts/tool-build.mjs <out dir> --medusa   contracts/ plus the Medusa target
 //
 // Then run the tool in <out dir> with --hardhat-ignore-compile (see .github/workflows/ci.yml).
@@ -58,10 +58,14 @@ function build(id, solcModule, files, { runs, viaIR = false }) {
   console.log(`${id}: solc ${version.split("+")[0]}, ${Object.keys(output.contracts ?? {}).length} files`);
 }
 
-const top = fs
-  .readdirSync(path.join(root, "contracts"))
-  .filter((f) => f.endsWith(".sol"))
-  .map((f) => `contracts/${f}`);
+// The vault, its factory and the shared budget across chains (contracts/shared/), so Slither
+// checks the shared-budget contracts too.
+const solIn = (dir) =>
+  fs
+    .readdirSync(path.join(root, dir))
+    .filter((f) => f.endsWith(".sol"))
+    .map((f) => `${dir}/${f}`);
+const top = [...solIn("contracts"), ...solIn("contracts/shared")];
 const files = medusa ? [...top, "test/medusa/VaultMedusa.sol"] : top;
 build("vault", "solc", files, { runs: 200 });
 if (!medusa) build("pq", "solc-0830", ["contracts/pq/MLDSA44Verifier.sol"], { runs: 10000, viaIR: true });

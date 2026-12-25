@@ -33,18 +33,19 @@ abstract contract ReactivePayer {
 
     /// @notice Called by the service provider when payment is due.
     function pay(uint256 amount) external onlyServiceProvider {
-        _pay(payable(msg.sender), amount);
+        _pay(amount);
     }
 
     /// @notice Pays whatever this contract owes from its own balance, so it starts receiving again.
     function coverDebt() external {
-        _pay(payable(address(serviceProvider)), serviceProvider.debt(address(this)));
+        _pay(serviceProvider.debt(address(this)));
     }
 
-    function _pay(address payable to, uint256 amount) internal {
+    /// @dev Only ever pays the service provider, the one address fixed at deploy.
+    function _pay(uint256 amount) internal {
         if (amount == 0) return;
         if (address(this).balance < amount) revert InsufficientFunds(amount, address(this).balance);
-        (bool ok,) = to.call{value: amount}("");
+        (bool ok,) = payable(address(serviceProvider)).call{value: amount}("");
         if (!ok) revert TransferFailed();
     }
 }
