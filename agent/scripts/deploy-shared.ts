@@ -2,7 +2,7 @@
 //   1. SharedBudgetLedger on Reactive's Lasna testnet, funded with lREACT
 //   2. on Base Sepolia and Ethereum Sepolia: the post-quantum verifier (or a reused one), a test
 //      dollar token (tUSD, worthless), SharedBudgetHub (funded with a little test ETH for
-//      callbacks), SharedBudgetVaultFactory (VERSION 5) and hub.bindFactory
+//      callbacks), SharedBudgetVaultFactory (VERSION 7) and hub.bindFactory
 //   3. ledger.addHub for both chains, then ledger.lock, so no hub can be added later
 // and checks every step on-chain. Run by .github/workflows/deploy-shared-testnet.yml. Test
 // networks only: there is no way to point it at a real network.
@@ -173,7 +173,7 @@ for (const n of VAULT_NETWORKS) {
     c.client.readContract({ address: hub.address, abi: sharedHubAbi, functionName: "ledger" }),
     c.client.readContract({ address: hub.address, abi: sharedHubAbi, functionName: "serviceProvider" }),
   ]);
-  if (version !== 5n) fail(`The factory on ${n.name} reports VERSION ${version}, not 5.`);
+  if (version !== 7n) fail(`The factory on ${n.name} reports VERSION ${version}, not 7.`);
   if (getAddress(bound) !== factory.address) fail(`The hub on ${n.name} isn't bound to the factory.`);
   if (getAddress(hubLedger) !== ledger.address) fail(`The hub on ${n.name} points at another ledger.`);
   if (getAddress(proxy) !== getAddress(n.callbackProxy)) fail(`The hub on ${n.name} trusts another callback proxy.`);
@@ -229,7 +229,7 @@ const summary = `## Shared budget deployed on test networks
 
 **Ledger** on ${LEDGER_NETWORK.name}: ${link(LEDGER_NETWORK, ledger.address)} (deploy ${link(LEDGER_NETWORK, ledger.hash, "tx")}), funded with ${formatEther(ledgerFunding)} lREACT. It watches both hubs below, and its list is locked.
 
-| Chain | Hub | Factory (VERSION 5) | Test dollar token |
+| Chain | Hub | Factory (VERSION 7) | Test dollar token |
 | --- | --- | --- | --- |
 ${rows}
 

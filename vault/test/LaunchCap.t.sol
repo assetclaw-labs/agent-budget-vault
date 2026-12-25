@@ -65,7 +65,7 @@ contract LaunchCapTest is TestBase {
 
     function test_factoryAndVaultCarryTheRules() public {
         AgentBudgetVault v = _vault();
-        assertEq(factory.VERSION(), 4, "version");
+        assertEq(factory.VERSION(), 6, "version");
         assertEq(factory.launchCap(), CAP, "factory cap");
         assertEq(v.launchCap(), CAP, "vault cap");
         address[] memory t = v.launchTokens();

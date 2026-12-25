@@ -10,11 +10,24 @@ needs fixing and credit you if you want.
 ## Status
 
 - **Not audited.** No outside firm has reviewed this code yet.
-- **Test networks only.** The contracts are deployed on Arbitrum Sepolia, Robinhood Chain testnet
-  and BNB Smart Chain testnet (addresses in [deployments/](deployments/)). They hold test tokens
-  with no value.
-- **Do not send real funds** to anything built from this repo. Before any mainnet launch there
-  will be an outside review and a hard deposit cap per vault.
+- **Live on mainnet with a launch cap.** Factories are deployed on Arbitrum One and Robinhood
+  Chain, with a $500 launch cap per vault, as well as on Arbitrum Sepolia, Robinhood Chain testnet
+  and BNB Smart Chain testnet. Addresses are in [deployments/](deployments/) and the README.
+- **Keep real deposits small** until an outside review is done. The launch cap stops agents from
+  spending while a vault holds more than the cap.
+
+## Revoking an agent on vaults from factories before VERSION 6
+
+On vaults made by factories before VERSION 6 (everything on mainnet today), a change for an agent
+that was already waiting when the agent was revoked still runs after its 48 hours. A waiting
+extension (`setAgent`) would make the revoked agent active again, and it would spend again under
+its old limits. A waiting limit raise (`setTokenLimit`) would apply too.
+
+**When you revoke an agent on such a vault, also cancel every waiting change for that agent**
+("Changes waiting" on the Agent budget page, or `cancelQueued` with the owner's wallet or the
+guardian). The Agent budget page now does this for you when you revoke there. Vaults from
+VERSION 6 factories refuse such changes on-chain (`AgentRevokedSinceQueued`): only a change queued
+after the revoke can bring the agent back.
 
 ## What the vault protects
 
@@ -70,11 +83,11 @@ Known limits:
 - The backup file holds the blob's address for each chain, outside the encryption. The page checks
   that address's code before use, so a changed address makes the key fail and leaks nothing.
 
-### Shared budget (factory VERSION 5, not deployed)
+### Shared budget (factory VERSION 7, not deployed)
 
 | If this is lost or attacked | The most it can do |
 | --- | --- |
-| **The SharedBudgetLedger on Reactive Network** (a bug, or Reactive itself) | Answer yes when it should say no, which still can't take any agent past its own vault's caps, allow lists or pause; or stop answering, which makes linked vaults wait. After an hour anyone can give a request up and its budget comes back. |
+| **The SharedBudgetLedger on Reactive Network** (a bug, or Reactive itself) | Answer yes when it should say no, which still can't take any agent past its own vault's caps, allow lists or pause; or stop answering, which makes linked vaults wait. After an hour anyone can give a request up and its budget comes back, and a yes that arrives more than an hour after the request is given back instead of spent, so answers held up during an outage can't land all at once (factory VERSION 7). |
 | **A chain's SharedBudgetHub** | Nothing beyond the ledger's power: it holds no tokens, only its factory's vaults can report to it, and only Reactive's proxy, for the ledger, can answer through it. |
 | **The ledger's deployer key** | Until `lock()`, add a hub for a chain that has none. It can't change a total or remove a hub. |
 | **An owner address held by someone else on another chain** (possible for smart-contract wallets) | Join that owner's group there and use up or lower the shared cap, so payments wait or are refused. No money moves. |

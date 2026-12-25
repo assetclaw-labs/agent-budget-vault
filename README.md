@@ -10,10 +10,12 @@ verifier. AssetClaw never holds keys.
 
 ## Status
 
-Work in progress for the Arbitrum Open House São Paulo Buildathon. Deployed on test networks
-only: Arbitrum Sepolia, Robinhood Chain testnet and BNB Smart Chain testnet. Addresses are in
+Work in progress for the Arbitrum Open House São Paulo Buildathon. Live on Arbitrum One and
+Robinhood Chain with a $500 launch cap per vault (see "Live on mainnet" below), and on Arbitrum
+Sepolia, Robinhood Chain testnet and BNB Smart Chain testnet. Addresses are in
 [deployments/](deployments/).
-Nothing here is audited. Do not send real funds to anything built from this repo.
+Nothing here is audited yet, so keep real deposits small. See [SECURITY.md](SECURITY.md), including
+what to do when you revoke an agent on a vault from a factory before VERSION 6.
 
 | Part | State |
 | --- | --- |

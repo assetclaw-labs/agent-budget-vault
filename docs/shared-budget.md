@@ -1,4 +1,4 @@
-# Shared daily budget across chains (factory VERSION 5)
+# Shared daily budget across chains (factory VERSION 7)
 
 Draft, December 2026. Built and tested locally (see [vault/contracts/shared](../vault/contracts/shared/)
 and [vault/test/SharedBudget.t.sol](../vault/test/SharedBudget.t.sol)). Nothing is deployed and
@@ -122,7 +122,7 @@ Two workflows, both started by hand from GitHub's Actions tab:
 
 1. **Deploy the shared budget (test networks)** runs `agent/scripts/deploy-shared.ts`: the ledger
    on Lasna, then on Base Sepolia and Ethereum Sepolia the verifier, a worthless test dollar token
-   (tUSD), the hub and the VERSION 5 factory, then `addHub` for both and `lock`. It checks each
+   (tUSD), the hub and the VERSION 7 factory, then `addHub` for both and `lock`. It checks each
    RPC's chain id and the wallet's balance on all three networks before sending anything, and it
    refuses to deploy the ledger before Jan 1, 2027 unless told to. It uses the test-only wallet in
    the `SEPOLIA_DEPLOYER_KEY` secret, which needs free test ETH on both Sepolias and lREACT on
@@ -144,3 +144,11 @@ for a message signed by the deployer wallet and a payout address, which are the 
 `agent/src/shared.ts` has `sharedPay`, `sharedCall` and `waitForSharedAnswer`. The MCP server's
 `vault_pay`, `vault_call` and `vault_call_from_build` use them automatically when the vault is
 linked, and wait up to 90 seconds for the answer; `vault_shared_request` checks a request later.
+
+## Late answers (VERSION 7)
+
+A yes from the ledger is spent only if it reaches the vault within `SHARED_TIMEOUT` (one hour)
+of the request. A later yes is given back to the agent's budget and released on the ledger, the
+same as a request given up after the timeout. Without this, a stalled callback queue could hold
+several days of approvals while the agent's own cap refilled, and then let them all land at once
+(the Dec 25 audit showed $2,000 paid in one go against a $600 daily cap).

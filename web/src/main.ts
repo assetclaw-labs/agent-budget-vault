@@ -45,6 +45,7 @@ import {
   findVaultOrigin,
   olderVaultOf,
   vaultOf,
+  queuedForAgent,
   waitText as wait,
 } from "./lib/vault.ts";
 import { type Connection, clients, connect, hasWallet, switchTo } from "./lib/wallet.ts";
@@ -678,7 +679,28 @@ const actions: Record<string, [string, Handler]> = {
       });
       const hash = await wallet.writeContract(request);
       await client.waitForTransactionReceipt({ hash });
-      notice("ok", `Agent ${short(agent)} can't spend any more.`, hash);
+      // Older vaults (factory before VERSION 6) would still run a waiting extension or limit
+      // raise for this agent after the revoke, so cancel those too.
+      const back = queuedForAgent(vault.queued, agent);
+      for (const [i, q] of back.entries()) {
+        st.busy = `Cancelling waiting change ${i + 1} of ${back.length} for this agent: ${q.what}. Confirm in your wallet…`;
+        render();
+        const c = await client.simulateContract({
+          account: st.conn!.account,
+          address: vault.address,
+          abi: vaultAbi,
+          functionName: "cancelQueued",
+          args: [q.id],
+        });
+        await client.waitForTransactionReceipt({ hash: await wallet.writeContract(c.request) });
+      }
+      notice(
+        "ok",
+        back.length
+          ? `Agent ${short(agent)} can't spend any more, and the ${back.length} waiting change${back.length > 1 ? "s" : ""} that would have given it access again ${back.length > 1 ? "were" : "was"} cancelled.`
+          : `Agent ${short(agent)} can't spend any more.`,
+        hash,
+      );
     },
   ],
   "allow-call": [

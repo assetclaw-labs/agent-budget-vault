@@ -151,6 +151,15 @@ contract SharedAgentBudgetVault is AgentBudgetVault, ISharedBudgetVault {
             emit SharedSpendRefused(id);
             return;
         }
+        if (block.timestamp > uint256(s.createdAt) + SHARED_TIMEOUT) {
+            // A yes this late may have been counted on an earlier day, while the agent's own cap
+            // has refilled since. Spending it could let days of held-up answers land at once,
+            // so it is given back instead, the same as a request given up after the timeout.
+            _refundBudget(s.agent, s.token, s.amount);
+            sharedHub.release(id);
+            emit SharedSpendExpired(id);
+            return;
+        }
         try this.runSharedSpend(s) returns (uint256 spent) {
             if (spent < s.amount) {
                 _refundBudget(s.agent, s.token, s.amount - spent);
