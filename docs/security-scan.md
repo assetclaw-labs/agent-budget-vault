@@ -27,10 +27,22 @@ Scanned again after the switch to the Solidity ML-DSA-44 verifier (commit 9a95e2
 
 The vault's own findings are the same as in the table above.
 
+## Shared budget (contracts/shared/)
+
+Added to the scan on December 25, 2026 (factory VERSION 7, not deployed). The first run found two
+High and two Medium findings, none of them a real bug.
+
+| Finding | Severity | What we did |
+| --- | --- | --- |
+| `ReactivePayer._pay` sends ETH to an arbitrary address | High | False positive. `_pay` only ever pays `serviceProvider`, an immutable set at deploy (Reactive's system contract for the ledger, a chain's callback proxy for a hub). `pay()` can only be called by that same address, and `coverDebt()` pays it too. Rewritten so the destination is the immutable itself; Slither still flags a call with value, so it's on the reviewed list. |
+| `SharedBudgetLedger._members` never initialised | High | False positive: members were added through a storage pointer. Now pushed through the mapping directly, and the finding is gone. |
+| Strict equality on the day in `spentToday` | Medium | Not a risk (it compares a day the ledger set itself), but rewritten with `<`, and the finding is gone. |
+| `delivered` never initialised in `SharedBudgetHub.decide` | Medium | It started as false on purpose. Now set explicitly, and the finding is gone. |
+
 ## Checks on every commit
 
 Since December 16, 2026, [CI](../.github/workflows/ci.yml) runs Slither on every push and pull
-request and fails on any High or Medium finding that isn't one of the seven reviewed above, listed in
+request and fails on any High or Medium finding that isn't one of those reviewed above, listed in
 [slither-reviewed.json](slither-reviewed.json). Low and Informational findings are listed in the run
 summary but don't fail it. The same run also does:
 

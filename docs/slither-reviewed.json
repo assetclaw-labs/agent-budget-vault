@@ -1,4 +1,5 @@
 [
+  "arbitrary-send-eth | function:_pay | node:(ok,None) = address(address(serviceProvider)).call{value: amount}()",
   "incorrect-equality | function:cancelQueued | node:q.eta == 0",
   "incorrect-equality | function:cancelQueued | node:q.selector == this.setGuardian.selector",
   "incorrect-equality | function:cancelRecovery | node:recovery.kind == RecoveryKind.None",
