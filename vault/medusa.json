@@ -13,7 +13,8 @@
     "coverageExclusions": [],
     "revertReporterEnabled": false,
     "targetContracts": [
-      "VaultMedusa"
+      "VaultMedusa",
+      "SharedMedusa"
     ],
     "predeployedContracts": {},
     "targetContractsBalances": [],

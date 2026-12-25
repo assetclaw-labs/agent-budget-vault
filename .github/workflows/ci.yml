@@ -4,7 +4,7 @@
 #           including all 180 Wycheproof ML-DSA-44 cases against the Solidity verifier
 #   rust    Stylus verifier tests: NIST, browser-library and Wycheproof cases
 #   slither static analysis; fails on a new High or Medium finding (docs/slither-reviewed.json)
-#   medusa  five minutes of fuzzing the vault's six safety rules
+#   medusa  five minutes of fuzzing the vault's six safety rules and the shared budget's three
 #   web     the Agent budget page: typecheck, build, unit and flow tests, and a browser run
 #           against a local chain
 #

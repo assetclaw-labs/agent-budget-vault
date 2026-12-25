@@ -51,6 +51,9 @@ summary but don't fail it. The same run also does:
   calls found no broken rule. To check that it can catch real bugs, we planted two: skipping the
   recipient check broke two rules within seconds, and letting an agent spend twice its daily
   budget broke one, after we added a check of what was left today to the test handler.
+  A second target, [SharedMedusa.sol](../vault/test/medusa/SharedMedusa.sol), fuzzes the shared-budget
+  vault's three rules (added December 25, 2026). The same handler in Hardhat's invariant test catches both
+  refund bugs found in the Dec 25 audit when they are put back.
 - **Wycheproof.** Both ML-DSA-44 verifiers, the Solidity one and the Stylus one, give the expected
   answer on all 180 of Google's Wycheproof verification cases (77 valid, 103 invalid). Wycheproof's
   "zero public key" cases verify by design, because anyone can sign for such a key; a test checks

@@ -3,7 +3,7 @@
 // nothing downloads a compiler.
 //
 //   node scripts/tool-build.mjs <out dir>            contracts/ and contracts/shared/ (for Slither)
-//   node scripts/tool-build.mjs <out dir> --medusa   contracts/ plus the Medusa target
+//   node scripts/tool-build.mjs <out dir> --medusa   contracts/ plus the Medusa targets
 //
 // Then run the tool in <out dir> with --hardhat-ignore-compile (see .github/workflows/ci.yml).
 // Keep <out dir> outside vault/ (npm scripts use ../.tool-build): inside it, crytic-compile
@@ -66,7 +66,7 @@ const solIn = (dir) =>
     .filter((f) => f.endsWith(".sol"))
     .map((f) => `${dir}/${f}`);
 const top = [...solIn("contracts"), ...solIn("contracts/shared")];
-const files = medusa ? [...top, "test/medusa/VaultMedusa.sol"] : top;
+const files = medusa ? [...top, "test/medusa/VaultMedusa.sol", "test/medusa/SharedMedusa.sol"] : top;
 build("vault", "solc", files, { runs: 200 });
 if (!medusa) build("pq", "solc-0830", ["contracts/pq/MLDSA44Verifier.sol"], { runs: 10000, viaIR: true });
 

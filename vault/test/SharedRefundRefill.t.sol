@@ -89,4 +89,58 @@ contract SharedRefundRefillTest is SharedFixture {
         _tryPay();
         assertTrue(usdA.balanceOf(alice) - before <= 600e6, "never more than one day's cap in one block");
     }
+
+    // ---------------- lowering the cap while requests wait (audit, third round) ----------------
+
+    /// Tries a direct payment of `amount` from vault A; true if it went through.
+    function _tryPayAmount(uint256 amount) internal returns (bool ok) {
+        vm.prank(agent);
+        (ok,) = address(vaultA).call(abi.encodeCall(AgentBudgetVault.pay, (address(usdA), alice, amount)));
+    }
+
+    /// Four $400 requests a day's cap apart, the owner lowers the cap to `newCap` dollars, the
+    /// unlink runs, then direct payments and expiries in turn in one block. Returns what was paid.
+    function _lowerThenBurst(uint256 newCap) internal returns (uint256 spent) {
+        uint256 n = vaultA.nonce();
+        bytes memory unlink = abi.encodeCall(SharedAgentBudgetVault.setSharedBudget, (0));
+        _act(vaultA, unlink);
+        uint256[4] memory ids;
+        uint256[4] memory at = [uint256(0), 16 hours, 32 hours, 47 hours];
+        for (uint256 i; i < 4; ++i) {
+            vm.warp(START + at[i]);
+            ids[i] = _payA(400);
+        }
+        vm.recordLogs();
+        vm.warp(START + 48 hours + 1 hours);
+        // Lowering takes effect at once.
+        _act(vaultA, abi.encodeCall(AgentBudgetVault.setTokenLimit, (agent, address(usdA), uint128(newCap * 1e6), uint128(newCap * 1e6))));
+        vaultA.executeQueued(n, unlink);
+        uint256 before = usdA.balanceOf(alice);
+        for (uint256 i; i < 4; ++i) {
+            _tryPayAmount(newCap * 1e6);
+            vaultA.expireSharedSpend(ids[i]);
+        }
+        _tryPayAmount(newCap * 1e6);
+        spent = usdA.balanceOf(alice) - before;
+    }
+
+    function test_loweringTheCapToSixtyDoesntGrowTheRefund() public {
+        assertTrue(_lowerThenBurst(60) <= 60e6, "never more than the lowered cap in one block");
+    }
+
+    function test_loweringTheCapToTwentyDoesntGrowTheRefund() public {
+        assertTrue(_lowerThenBurst(20) <= 20e6, "never more than the lowered cap in one block");
+    }
+
+    /// Any lowered cap: one block never pays out more than it.
+    function testFuzz_aLoweredCapIsNeverBeaten(uint16 newCap) public {
+        uint256 cap = bound(newCap, 1, 600);
+        assertTrue(_lowerThenBurst(cap) <= cap * 1e6, "never more than the lowered cap in one block");
+    }
+
+    /// The saved cap is the one in force when the request was made.
+    function test_aRequestRemembersTheCapItWasMadeUnder() public {
+        uint256 id = _payA(100);
+        assertEq(uint256(vaultA.sharedSpend(id).perDayAtRequest), 600e6, "saved cap");
+    }
 }
