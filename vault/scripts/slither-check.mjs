@@ -30,7 +30,7 @@ if (fresh.length === 0) {
   summary += `**${fresh.length} new High or Medium finding(s):**\n\n`;
   for (const r of fresh) {
     const line = r.description.split("\n")[0];
-    console.log(`::error::Slither ${r.impact} ${r.check}: ${line}`);
+    console.log(`::error::Slither ${r.impact} ${r.check}: ${line} [key: ${key(r)}]`);
     summary += `- ${r.impact} \`${r.check}\`: ${line}\n`;
   }
 }

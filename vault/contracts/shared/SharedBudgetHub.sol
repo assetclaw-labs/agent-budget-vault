@@ -99,7 +99,7 @@ contract SharedBudgetHub is ReactivePayer, ISharedBudgetHub {
     function decide(address sender, address vault, uint256 id, bool approved) external onlyServiceProvider {
         if (sender != ledger) revert NotLedger(sender);
         if (!factory.isVault(vault)) revert NotAVault(vault);
-        bool delivered;
+        bool delivered = false;
         try ISharedBudgetVault(vault).sharedDecision(id, approved) {
             delivered = true;
         } catch {}
