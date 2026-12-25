@@ -223,7 +223,7 @@ contract SharedBudgetTest is SharedFixture {
         assertEq(ledger.groupCap(owner), SHARED_CAP, "group cap");
         assertEq(ledger.members(owner).length, 2, "two members");
         assertEq(vaultA.sharedGroup(), owner, "group is the owner wallet");
-        assertEq(factoryA.VERSION(), 5, "factory version");
+        assertEq(factoryA.VERSION(), 7, "factory version");
         assertEq(sys.subscriptions(), 8, "four topics on each hub");
     }
 

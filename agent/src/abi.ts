@@ -54,6 +54,17 @@ export const vaultAbi = [
     "type": "error"
   },
   {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "agent",
+        "type": "address"
+      }
+    ],
+    "name": "AgentRevokedSinceQueued",
+    "type": "error"
+  },
+  {
     "inputs": [],
     "name": "BadAddress",
     "type": "error"
@@ -1477,6 +1488,25 @@ export const vaultAbi = [
         "internalType": "address",
         "name": "agent",
         "type": "address"
+      }
+    ],
+    "name": "revokedAt",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "agent",
+        "type": "address"
       },
       {
         "internalType": "uint64",
@@ -1998,7 +2028,7 @@ export const factoryAbi = [
   }
 ] as const;
 
-// The shared daily budget across chains (factory VERSION 5, ../vault/contracts/shared).
+// The shared daily budget across chains (factory VERSION 5 and up, ../vault/contracts/shared).
 export const sharedVaultAbi = [
   {
     "inputs": [
@@ -2050,6 +2080,17 @@ export const sharedVaultAbi = [
       }
     ],
     "name": "AgentExpired",
+    "type": "error"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "agent",
+        "type": "address"
+      }
+    ],
+    "name": "AgentRevokedSinceQueued",
     "type": "error"
   },
   {
@@ -3761,6 +3802,25 @@ export const sharedVaultAbi = [
     "name": "revokeAgentNow",
     "outputs": [],
     "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "address",
+        "name": "agent",
+        "type": "address"
+      }
+    ],
+    "name": "revokedAt",
+    "outputs": [
+      {
+        "internalType": "uint64",
+        "name": "",
+        "type": "uint64"
+      }
+    ],
+    "stateMutability": "view",
     "type": "function"
   },
   {

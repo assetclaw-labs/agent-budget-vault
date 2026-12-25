@@ -117,6 +117,10 @@ contract AgentBudgetVault is ReentrancyGuard {
     mapping(address target => mapping(bytes4 selector => uint8 argument)) public refundArgument;
     mapping(address recipient => bool) public allowedRecipients;
     mapping(bytes32 id => Queued) public queued;
+    /// @notice When each agent was last revoked. A change for that agent queued at or before this
+    /// time can never run, so a revoked agent can't come back through an extension or a raised
+    /// limit that was already waiting. Adding it back on purpose means queuing a new change.
+    mapping(address agent => uint64) public revokedAt;
     Recovery public recovery;
 
     event AgentSet(address indexed agent, uint64 expiry);
@@ -178,6 +182,7 @@ contract AgentBudgetVault is ReentrancyGuard {
     error OverLaunchCap(uint256 held, uint256 cap);
     error NotALaunchToken(address token);
     error NotASetupAction(bytes4 selector);
+    error AgentRevokedSinceQueued(address agent);
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -367,6 +372,12 @@ contract AgentBudgetVault is ReentrancyGuard {
         if (q.eta == 0) revert NotQueued(id);
         if (block.timestamp < q.eta) revert TooEarly(q.eta);
         if (block.timestamp > q.eta + QUEUE_GRACE) revert Stale(q.eta);
+        if (q.selector == this.setAgent.selector || q.selector == this.setTokenLimit.selector) {
+            // Both take the agent as their first argument.
+            address agent = abi.decode(action[4:36], (address));
+            uint64 revoked = revokedAt[agent];
+            if (revoked != 0 && revoked >= q.eta - LOOSEN_DELAY) revert AgentRevokedSinceQueued(agent);
+        }
         delete queued[id];
         _run(action);
         emit ActionExecuted(id);
@@ -424,6 +435,7 @@ contract AgentBudgetVault is ReentrancyGuard {
     /// @notice Revoke an agent at once with the owner's wallet alone.
     function revokeAgentNow(address agent) external onlyOwner {
         delete agents[agent];
+        revokedAt[agent] = uint64(block.timestamp);
         emit AgentRevoked(agent);
     }
 
@@ -508,6 +520,7 @@ contract AgentBudgetVault is ReentrancyGuard {
 
     function revokeAgent(address agent) external onlySelf {
         delete agents[agent];
+        revokedAt[agent] = uint64(block.timestamp);
         emit AgentRevoked(agent);
     }
 

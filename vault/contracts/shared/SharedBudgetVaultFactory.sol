@@ -19,9 +19,12 @@ import {ISharedBudgetFactory} from "./ISharedBudget.sol";
 /// (pointing at the ledger), then this factory (pointing at the hub), then hub.bindFactory, then
 /// ledger.addHub for each chain, then ledger.lock.
 contract SharedBudgetVaultFactory is ISharedBudgetFactory {
-    /// @notice 5 since vaults can share a daily budget across chains through Reactive Network.
-    /// Everything from VERSION 4 (refund check, launch cap, first budget at creation) is kept.
-    uint256 public constant VERSION = 5;
+    /// @notice 7 since a revoked agent can't come back through a change already queued (as in
+    /// AgentBudgetVaultFactory VERSION 6) and the ledger's yes is only spent within
+    /// SHARED_TIMEOUT of the request; 5 since vaults can share a daily budget across chains
+    /// through Reactive Network. Everything from VERSION 4 (refund check, launch cap, first budget
+    /// at creation) is kept.
+    uint256 public constant VERSION = 7;
 
     IPqVerifier public immutable verifier;
     /// @notice The launch cap every vault from this factory carries, in dollars with 18

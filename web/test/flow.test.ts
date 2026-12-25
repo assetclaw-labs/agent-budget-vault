@@ -277,7 +277,7 @@ describe("the page's owner flow", () => {
   });
 
   it("creates a vault with its first budget in place, so the agent can spend at once", async () => {
-    assert.equal(await factoryVersion(client, net.factory), 4n);
+    assert.equal(await factoryVersion(client, net.factory), 6n);
     assert.equal(await factoryVersion(client, token), 1n, "a contract with no VERSION counts as an old factory");
 
     const vk = vaultKeyOn(key, hardhat.id)!;

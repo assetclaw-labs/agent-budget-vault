@@ -433,6 +433,22 @@ export function knownCall(calls: KnownCall[] | undefined, target: string, select
 }
 
 /** A plain description of a setting change, for the list of changes waiting 48 hours. */
+/** Waiting changes that would give `agent` back its access or more budget: setAgent and
+ *  setTokenLimit for it. Vaults from factories before VERSION 6 still run these after the agent
+ *  is revoked, so revoking an agent should cancel them too. */
+export function queuedForAgent(queued: QueuedView[], agent: string): QueuedView[] {
+  const who = agent.toLowerCase();
+  return queued.filter((q) => {
+    try {
+      const d = decodeFunctionData({ abi: vaultAbi, data: q.action });
+      if (d.functionName !== "setAgent" && d.functionName !== "setTokenLimit") return false;
+      return String((d.args ?? [])[0]).toLowerCase() === who;
+    } catch {
+      return false;
+    }
+  });
+}
+
 export function describeAction(action: Hex, tokens: Record<Address, TokenInfo>, knownCalls: KnownCall[] = []): string {
   let d;
   try {
