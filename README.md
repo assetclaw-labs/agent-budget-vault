@@ -129,13 +129,14 @@ The run's summary lists the addresses with links to Arbiscan, Robinhood Chain's 
 ### Live on mainnet
 
 First deployed on Dec 17, 2026, with a $500 launch cap. On Dec 22 a VERSION 4 factory with the
-refund check replaced it on both networks. On Dec 23 Arbitrum One got another VERSION 4 factory whose vaults also take USDG. Vaults from the older factory keep working, and the page
-still finds them so owners can withdraw. The contracts haven't had an outside review yet. The page
+refund check replaced it on both networks. On Dec 23 Arbitrum One got another VERSION 4 factory whose vaults also take USDG. On Dec 25 a VERSION 6 factory replaced it on both networks: its vaults keep a revoked agent revoked, even if a change for it was already waiting. Vaults from the older factories keep working, and the page
+still finds them so owners can withdraw. On those older vaults, cancel an agent's waiting changes when you revoke it (the page does this for you; see SECURITY.md). The contracts haven't had an outside review yet. The page
 offers both networks, marked "real money".
 
 | | Arbitrum One | Robinhood Chain |
 |---|---|---|
-| Vault factory (VERSION 4) | [0x591b7af658A2e0daF55B0535335d4f73D951562c](https://arbiscan.io/address/0x591b7af658A2e0daF55B0535335d4f73D951562c) | [0x1BCEF49e644bA40bB45cDc7fEd0Dc06E1FD1c759](https://robinhoodchain.blockscout.com/address/0x1BCEF49e644bA40bB45cDc7fEd0Dc06E1FD1c759) |
+| Vault factory (VERSION 6) | [0x26F7ddF031B610F9fa45eC8723131744291D72dC](https://arbiscan.io/address/0x26F7ddF031B610F9fa45eC8723131744291D72dC) | [0x591b7af658A2e0daF55B0535335d4f73D951562c](https://robinhoodchain.blockscout.com/address/0x591b7af658A2e0daF55B0535335d4f73D951562c) |
+| Older factory (VERSION 4) | [0x591b7af658A2e0daF55B0535335d4f73D951562c](https://arbiscan.io/address/0x591b7af658A2e0daF55B0535335d4f73D951562c) | [0x1BCEF49e644bA40bB45cDc7fEd0Dc06E1FD1c759](https://robinhoodchain.blockscout.com/address/0x1BCEF49e644bA40bB45cDc7fEd0Dc06E1FD1c759) |
 | Older factory (VERSION 4, no USDG) | [0x933931bca66000d04A83514b3884C208287B57f9](https://arbiscan.io/address/0x933931bca66000d04A83514b3884C208287B57f9) | |
 | Older factory (VERSION 3) | [0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8](https://arbiscan.io/address/0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8) | [0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8](https://robinhoodchain.blockscout.com/address/0x42E8371CEc47560550724Ba9b1f9DA90FE2052e8) |
 | Post-quantum verifier | [0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE](https://arbiscan.io/address/0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE) | [0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE](https://robinhoodchain.blockscout.com/address/0xa9EE153c45ae6dfcFFc3E8c655933B8fbFac96EE) |

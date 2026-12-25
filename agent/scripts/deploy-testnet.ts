@@ -147,6 +147,15 @@ if (result.launchCap !== launch.cap || result.launchTokens.join() !== launch.tok
   fail("The factory's launch cap isn't the one asked for.");
 }
 const capDollars = (result.launchCap / 10n ** 18n).toString();
+// Read the version from the deployed factory, so the record can't drift from the contract.
+const factoryVersion = Number(
+  await client.readContract({
+    address: result.factory,
+    abi: [{ type: "function", name: "VERSION", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }] as const,
+    functionName: "VERSION",
+  }),
+);
+console.log(`Factory VERSION ${factoryVersion}.`);
 
 const out = {
   network: net.name,
@@ -156,7 +165,7 @@ const out = {
   mlDsa44Verifier: inner,
   demoOwnerKeyBlob: pqKey.blob,
   factory: result.factory,
-  factoryVersion: 4,
+  factoryVersion,
   launchCapDollars: capDollars,
   launchTokens: result.launchTokens,
   demoVault: result.demoVault,
