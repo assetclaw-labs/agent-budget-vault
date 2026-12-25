@@ -152,3 +152,12 @@ of the request. A later yes is given back to the agent's budget and released on 
 same as a request given up after the timeout. Without this, a stalled callback queue could hold
 several days of approvals while the agent's own cap refilled, and then let them all land at once
 (the Dec 25 audit showed $2,000 paid in one go against a $600 daily cap).
+
+## Giving budget back (VERSION 7)
+
+When a request is refused, fails, is given up after the timeout or answered too late, the vault
+gives back the budget it held, less what the agent's daily cap has refilled since the request.
+The cap refills continuously, so a hold that waited a day has already come back through the
+refill. Before this, a request held for days gave its whole amount back, so after unlinking an
+agent could pay directly and expire stale requests in turn, and spend $2,000 in one block against
+a $600 daily cap (Dec 25 audit, second round).

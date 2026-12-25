@@ -24,6 +24,11 @@ contract VaultHandler is TestBase {
     string public broken;
     uint256 public calls;
     uint256 public payments;
+    /// Revoke tracking: when the agent was revoked, and the waiting extensions queued before it.
+    uint256 public revokedAt;
+    bytes[] internal _extensions;
+    uint256[] internal _extensionNonces;
+    uint256[] internal _extensionQueuedAt;
 
     constructor(
         AgentBudgetVault vault_,
@@ -123,6 +128,50 @@ contract VaultHandler is TestBase {
         try vault.executeQueued(n, action) {
             _breaks("a raised cap ran without the 48-hour wait");
         } catch {}
+    }
+
+    // ---------------- the owner, revoking ----------------
+
+    /// The owner asks to extend the agent. It waits 48 hours like any loosening change.
+    function ownerQueuesExtension(uint256 days_) external {
+        calls++;
+        uint64 expiry = uint64(block.timestamp + bound(days_, 31, 365) * 1 days);
+        bytes memory action = abi.encodeCall(AgentBudgetVault.setAgent, (agent, expiry));
+        uint256 n = vault.nonce();
+        bytes memory sig = pq.sign(pqKey, abi.encodePacked(vault.actionDigest(action, n)), vault.PQ_CONTEXT());
+        vm.prank(owner);
+        if (vault.ownerAction(action, pqKey, sig) == bytes32(0)) return; // a shortening runs at once
+        _extensions.push(action);
+        _extensionNonces.push(n);
+        _extensionQueuedAt.push(block.timestamp);
+    }
+
+    function ownerRevokesTheAgent() external {
+        calls++;
+        vm.prank(owner);
+        vault.revokeAgentNow(agent);
+        revokedAt = block.timestamp;
+    }
+
+    /// Anyone runs a waiting extension once its 48 hours have passed. One queued at or before
+    /// the revoke must never bring the agent back.
+    function anyoneRunsAWaitingExtension(uint256 which) external {
+        calls++;
+        if (_extensions.length == 0) return;
+        uint256 i = bound(which, 0, _extensions.length - 1);
+        vm.warp(block.timestamp + 48 hours);
+        try vault.executeQueued(_extensionNonces[i], _extensions[i]) {
+            if (revokedAt != 0 && _extensionQueuedAt[i] <= revokedAt) {
+                _breaks("a revoked agent came back through an extension queued before the revoke");
+            }
+        } catch {}
+        // Either way it can't run again.
+        _extensions[i] = _extensions[_extensions.length - 1];
+        _extensionNonces[i] = _extensionNonces[_extensions.length - 1];
+        _extensionQueuedAt[i] = _extensionQueuedAt[_extensions.length - 1];
+        _extensions.pop();
+        _extensionNonces.pop();
+        _extensionQueuedAt.pop();
     }
 
     // ---------------- attacks ----------------

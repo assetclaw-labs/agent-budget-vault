@@ -30,6 +30,9 @@ contract VaultMedusa {
     function attackerSendsOwnerAction(uint256 which, bytes calldata sig) external { h.attackerSendsOwnerAction(which, sig); }
     function stolenWalletWithoutPqKey(uint256 which, bytes calldata sig) external { h.stolenWalletWithoutPqKey(which, sig); }
     function stolenWalletWithItsOwnPqKey(uint256 which) external { h.stolenWalletWithItsOwnPqKey(which); }
+    function ownerQueuesExtension(uint256 days_) external { h.ownerQueuesExtension(days_); }
+    function ownerRevokesTheAgent() external { h.ownerRevokesTheAgent(); }
+    function anyoneRunsAWaitingExtension(uint256 which) external { h.anyoneRunsAWaitingExtension(which); }
 
     // ---------------- rules Medusa checks after every call ----------------
 

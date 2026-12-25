@@ -147,7 +147,7 @@ contract SharedAgentBudgetVault is AgentBudgetVault, ISharedBudgetVault {
         delete _sharedSpends[id];
 
         if (!approved) {
-            _refundBudget(s.agent, s.token, s.amount);
+            _refundHeld(s, s.amount);
             emit SharedSpendRefused(id);
             return;
         }
@@ -155,19 +155,19 @@ contract SharedAgentBudgetVault is AgentBudgetVault, ISharedBudgetVault {
             // A yes this late may have been counted on an earlier day, while the agent's own cap
             // has refilled since. Spending it could let days of held-up answers land at once,
             // so it is given back instead, the same as a request given up after the timeout.
-            _refundBudget(s.agent, s.token, s.amount);
+            _refundHeld(s, s.amount);
             sharedHub.release(id);
             emit SharedSpendExpired(id);
             return;
         }
         try this.runSharedSpend(s) returns (uint256 spent) {
             if (spent < s.amount) {
-                _refundBudget(s.agent, s.token, s.amount - spent);
+                _refundHeld(s, s.amount - spent);
                 sharedHub.settle(id, spent * _sharedScale[s.token]);
             }
             emit SharedSpendDone(id, spent);
         } catch (bytes memory reason) {
-            _refundBudget(s.agent, s.token, s.amount);
+            _refundHeld(s, s.amount);
             sharedHub.release(id);
             emit SharedSpendFailed(id, reason);
         }
@@ -176,15 +176,12 @@ contract SharedAgentBudgetVault is AgentBudgetVault, ISharedBudgetVault {
     /// @notice Gives up a request the ledger hasn't answered within SHARED_TIMEOUT. Anyone can
     /// call this. The agent's budget comes back and the ledger is told.
     function expireSharedSpend(uint256 id) external nonReentrant {
-        SharedSpend storage s = _sharedSpends[id];
+        SharedSpend memory s = _sharedSpends[id];
         if (s.kind == SpendKind.None) revert NotPending(id);
         uint256 at = uint256(s.createdAt) + SHARED_TIMEOUT;
         if (block.timestamp < at) revert NotExpired(at);
-        address agent_ = s.agent;
-        address token = s.token;
-        uint256 amount = s.amount;
         delete _sharedSpends[id];
-        _refundBudget(agent_, token, amount);
+        _refundHeld(s, s.amount);
         sharedHub.release(id);
         emit SharedSpendExpired(id);
     }
@@ -268,6 +265,15 @@ contract SharedAgentBudgetVault is AgentBudgetVault, ISharedBudgetVault {
     // ------------------------------------------------------------------
     // Internal
     // ------------------------------------------------------------------
+
+    /// @dev Gives back budget a request held, less what the agent's cap has refilled since the
+    /// request was made. The daily cap refills continuously, so a hold that waited a day has
+    /// already come back through the refill; giving it back in full as well would let stale
+    /// requests be turned into fresh budget, past the daily cap.
+    function _refundHeld(SharedSpend memory s, uint256 amount) internal {
+        uint256 refilled = (block.timestamp - uint256(s.createdAt)) * limits[s.agent][s.token].perDay / 1 days;
+        if (amount > refilled) _refundBudget(s.agent, s.token, amount - refilled);
+    }
 
     function _sharedChecks(address token) internal view returns (uint256 scale) {
         if (sharedCapUsd == 0) revert SharedBudgetOff();
