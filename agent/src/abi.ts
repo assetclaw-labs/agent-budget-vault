@@ -3866,6 +3866,11 @@ export const sharedVaultAbi = [
             "internalType": "bytes",
             "name": "data",
             "type": "bytes"
+          },
+          {
+            "internalType": "uint128",
+            "name": "perDayAtRequest",
+            "type": "uint128"
           }
         ],
         "internalType": "struct SharedAgentBudgetVault.SharedSpend",
@@ -4206,6 +4211,11 @@ export const sharedVaultAbi = [
             "internalType": "bytes",
             "name": "data",
             "type": "bytes"
+          },
+          {
+            "internalType": "uint128",
+            "name": "perDayAtRequest",
+            "type": "uint128"
           }
         ],
         "internalType": "struct SharedAgentBudgetVault.SharedSpend",

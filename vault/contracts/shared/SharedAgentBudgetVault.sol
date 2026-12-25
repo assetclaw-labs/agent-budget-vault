@@ -47,6 +47,8 @@ contract SharedAgentBudgetVault is AgentBudgetVault, ISharedBudgetVault {
         address target;
         bytes32 ref;
         bytes data;
+        /// The agent's daily cap for the token when the request was made.
+        uint128 perDayAtRequest;
     }
 
     /// @notice After this long without an answer, anyone can give a request up and return its budget.
@@ -270,8 +272,13 @@ contract SharedAgentBudgetVault is AgentBudgetVault, ISharedBudgetVault {
     /// request was made. The daily cap refills continuously, so a hold that waited a day has
     /// already come back through the refill; giving it back in full as well would let stale
     /// requests be turned into fresh budget, past the daily cap.
+    /// The refill is worked out at the higher of the cap when the request was made and the cap
+    /// now: the hold was taken at the old cap, so lowering the cap afterwards must not turn the
+    /// same wait into a bigger refund.
     function _refundHeld(SharedSpend memory s, uint256 amount) internal {
-        uint256 refilled = (block.timestamp - uint256(s.createdAt)) * limits[s.agent][s.token].perDay / 1 days;
+        uint256 perDay = limits[s.agent][s.token].perDay;
+        if (s.perDayAtRequest > perDay) perDay = s.perDayAtRequest;
+        uint256 refilled = (block.timestamp - uint256(s.createdAt)) * perDay / 1 days;
         if (amount > refilled) _refundBudget(s.agent, s.token, amount - refilled);
     }
 
@@ -294,7 +301,8 @@ contract SharedAgentBudgetVault is AgentBudgetVault, ISharedBudgetVault {
             amount: amount,
             target: target,
             ref: ref,
-            data: data
+            data: data,
+            perDayAtRequest: limits[msg.sender][token].perDay
         });
         emit SharedSpendRequested(id, msg.sender, token, amount, target, ref);
     }

@@ -161,3 +161,7 @@ The cap refills continuously, so a hold that waited a day has already come back 
 refill. Before this, a request held for days gave its whole amount back, so after unlinking an
 agent could pay directly and expire stale requests in turn, and spend $2,000 in one block against
 a $600 daily cap (Dec 25 audit, second round).
+
+The refill is worked out at the higher of the agent's cap when the request was made (saved with
+the request) and its cap now. Otherwise an owner who lowered the cap while requests waited, then
+unlinked, gave the agent more back: $120 in one block against a lowered $60 cap (third round).
