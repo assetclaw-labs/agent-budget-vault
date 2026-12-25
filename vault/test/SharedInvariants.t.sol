@@ -201,7 +201,9 @@ contract SharedInvariantsTest is TestBase {
     uint256 startTime;
 
     function setUp() public {
-        vm.warp(START);
+        // Never move time back: under Medusa, the vault target is deployed first and its rules
+        // measure time from its own start.
+        if (block.timestamp < START) vm.warp(START);
         bytes memory pqKey = bytes("owner ML-DSA-44 public key (stand-in)");
         MockPqVerifier pq = new MockPqVerifier();
         usdc = new MockToken("USD", "USD");
